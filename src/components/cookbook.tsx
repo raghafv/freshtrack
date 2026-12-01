@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { usePantryItems, useShoppingMutations } from "@/lib/data";
 import { CURATED_RECIPES, matchRecipe, recipeUses, type CuratedRecipe } from "@/lib/curated-recipes";
+import { foodImage } from "@/lib/food-image";
 
 /** Offline cookbook: 29 tested recipes ranked by what is already in the pantry. */
 export function Cookbook() {
@@ -191,9 +192,17 @@ function RecipeDetail({ r, m, onClose }: {
               const have = m.have.includes(i.name);
               return (
                 <div key={i.name} className="flex w-16 shrink-0 flex-col items-center text-center">
-                  <span className={cn("relative flex h-14 w-14 items-center justify-center rounded-full border-2 text-[17px] font-semibold",
-                    have ? "border-primary/40 bg-primary/10 text-primary" : "border-border bg-muted text-muted-foreground")}>
-                    {i.name.trim().charAt(0).toUpperCase()}
+                  <span className={cn("relative block h-14 w-14 shrink-0 overflow-hidden rounded-full border-2 bg-muted",
+                    have ? "border-primary/40" : "border-border")}>
+                    <img
+                      src={foodImage(i.name)}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      width={56}
+                      height={56}
+                      className="h-full w-full object-cover"
+                    />
                     {have && <span className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full border-2 border-background bg-primary" />}
                   </span>
                   <span className="mt-1.5 line-clamp-2 text-[11px] leading-tight">{i.name}</span>

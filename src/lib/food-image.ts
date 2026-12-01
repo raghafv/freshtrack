@@ -112,6 +112,7 @@ const NAME_MATCHES: Array<[string[], string]> = [
   [["okra", "bhindi", "lady finger", "ladyfinger"], okra],
   [["peas", "matar"], peas],
   [["coriander", "cilantro", "dhaniya"], coriander],
+  [["red chilli powder", "red chili powder", "chilli powder", "chili powder", "lal mirch powder", "lal mirch", "degi mirch", "kashmiri mirch", "mirch powder", "ground chilli", "ground chili"], masala],
   [["chilli", "chili", "mirchi", "mirch"], chilli],
   [["dates", "khajoor"], dates],
   [["papaya", "papita"], papaya],
