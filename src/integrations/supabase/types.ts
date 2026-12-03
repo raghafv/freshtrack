@@ -23,6 +23,7 @@ export type Database = {
           item_name: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           created_at?: string
@@ -54,6 +55,7 @@ export type Database = {
           provider: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           chars?: number | null
           created_at?: string
@@ -88,6 +90,7 @@ export type Database = {
           role: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string
@@ -108,15 +111,16 @@ export type Database = {
         Row: {
           created_at: string
           id: string
-          recipe: Json
+          recipe: NonNullable<Json>
           recipe_date: string
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
-          recipe: Json
+          recipe: NonNullable<Json>
           recipe_date: string
           updated_at?: string
           user_id?: string
@@ -124,7 +128,7 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
-          recipe?: Json
+          recipe?: NonNullable<Json>
           recipe_date?: string
           updated_at?: string
           user_id?: string
@@ -142,6 +146,7 @@ export type Database = {
           type: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -182,6 +187,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           brand?: string | null
           category?: string
@@ -236,6 +242,7 @@ export type Database = {
           submitted_by: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           back_image_url?: string | null
           barcode: string
@@ -290,6 +297,7 @@ export type Database = {
           storage: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           back_image_url?: string | null
           barcode: string
@@ -336,6 +344,7 @@ export type Database = {
           onboarded_at: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string
@@ -367,6 +376,7 @@ export type Database = {
           user_agent: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           auth: string
           created_at?: string
@@ -403,6 +413,7 @@ export type Database = {
           user_id: string
           uses: string[]
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           emoji?: string | null
@@ -440,6 +451,7 @@ export type Database = {
           note: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -470,6 +482,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           category?: string
           checked?: boolean
@@ -508,6 +521,7 @@ export type Database = {
           user_email: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           admin_reply?: string | null
           category?: string
@@ -543,6 +557,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -565,6 +580,7 @@ export type Database = {
           currency: string
           default_storage: string
           default_unit: string
+          email_expiry_alerts: boolean
           expiry_reminder_days: number
           notifications_enabled: boolean
           notify_added: boolean
@@ -579,6 +595,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           assistant_blocked_until?: string | null
           assistant_offtopic_count?: number
@@ -586,6 +603,7 @@ export type Database = {
           currency?: string
           default_storage?: string
           default_unit?: string
+          email_expiry_alerts?: boolean
           expiry_reminder_days?: number
           notifications_enabled?: boolean
           notify_added?: boolean
@@ -607,6 +625,7 @@ export type Database = {
           currency?: string
           default_storage?: string
           default_unit?: string
+          email_expiry_alerts?: boolean
           expiry_reminder_days?: number
           notifications_enabled?: boolean
           notify_added?: boolean
