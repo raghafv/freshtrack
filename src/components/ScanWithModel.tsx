@@ -22,7 +22,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageContainer } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
-import { isEvaluatorUser, isEvaluatorSession } from "@/lib/evaluator";
+import {
+  getStoredEvaluatorModelKey,
+  isEvaluatorUser,
+  isEvaluatorSession,
+} from "@/lib/evaluator";
+import { evaluatorModelAccess } from "@/lib/evaluator.functions";
 import { EvaluatorUnlock } from "@/components/evaluator-unlock";
 import { useRecordScan, uploadPantryImage } from "@/lib/data";
 import { buildCandidate, type ScanCandidate } from "@/lib/scan";
@@ -51,10 +56,59 @@ function loadScript(src: string): Promise<void> {
 }
 
 let modelPromise: Promise<any> | null = null;
-async function getModel() {
+async function decryptModelAsset(path: string, key: CryptoKey) {
+  const assetPath = path.split("/").map(encodeURIComponent).join("/");
+  const response = await fetch(`/tfjs_model/${assetPath}.enc`);
+  if (!response.ok) throw new Error("Protected model asset unavailable");
+
+  const encrypted = new Uint8Array(await response.arrayBuffer());
+  if (encrypted.length < 28) throw new Error("Protected model asset is invalid");
+  const iv = encrypted.slice(0, 12);
+  const ciphertext = encrypted.slice(12);
+  return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext));
+}
+
+async function loadEncryptedModel(modelKey: string) {
+  const rawKey = Uint8Array.from(atob(modelKey), (character) => character.charCodeAt(0));
+  const key = await crypto.subtle.importKey("raw", rawKey, { name: "AES-GCM" }, false, ["decrypt"]);
+  const modelBytes = await decryptModelAsset("model.json", key);
+  const modelJson = JSON.parse(new TextDecoder().decode(modelBytes)) as {
+    modelTopology: unknown;
+    weightsManifest: Array<{ paths: string[]; weights: unknown[] }>;
+  };
+  const groups = modelJson.weightsManifest;
+  if (!Array.isArray(groups) || groups.length === 0) {
+    throw new Error("Protected model metadata is invalid");
+  }
+
+  const weightSpecs = groups.flatMap((group) => group.weights);
+  const weightParts = await Promise.all(
+    groups.flatMap((group) => group.paths.map((path) => decryptModelAsset(path, key))),
+  );
+  const byteLength = weightParts.reduce((total, part) => total + part.byteLength, 0);
+  const weightData = new Uint8Array(byteLength);
+  let offset = 0;
+  for (const part of weightParts) {
+    weightData.set(part, offset);
+    offset += part.byteLength;
+  }
+
+  return window.tf.loadLayersModel({
+    load: async () => ({
+      modelTopology: modelJson.modelTopology,
+      weightSpecs,
+      weightData: weightData.buffer,
+    }),
+  });
+}
+
+async function getModel(modelKey: string) {
   await loadScript(TFJS_CDN);
   if (!modelPromise) {
-    modelPromise = window.tf.loadLayersModel("/tfjs_model/model.json");
+    modelPromise = loadEncryptedModel(modelKey).catch((error) => {
+      modelPromise = null;
+      throw error;
+    });
   }
   return modelPromise;
 }
@@ -97,24 +151,66 @@ export default function ScanWithModel() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const recordScan = useRecordScan();
+  const requestEvaluatorModelAccess = useServerFn(evaluatorModelAccess);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Prediction | null>(null);
   const [confirming, setConfirming] = useState<ScanCandidate | null>(null);
   const lastBlob = useRef<Blob | null>(null);
   const warmedUp = useRef(false);
   const [showProduce, setShowProduce] = useState(false);
+  const [modelKey, setModelKey] = useState<string | null>(null);
 
   // Evaluator gate: null while auth is still loading, true when the visitor may
   // see the showcase, false when the passcode screen should show instead.
   const [evaluator, setEvaluator] = useState<boolean | null>(null);
   useEffect(() => {
-    setEvaluator(isEvaluatorUser(user?.email) || isEvaluatorSession());
-  }, [user?.email]);
+    let active = true;
+    const savedKey = isEvaluatorSession() ? getStoredEvaluatorModelKey() : null;
+    if (savedKey) {
+      setModelKey(savedKey);
+      setEvaluator(true);
+      return () => {
+        active = false;
+      };
+    }
+
+    if (!isEvaluatorUser(user?.email)) {
+      setModelKey(null);
+      setEvaluator(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    setEvaluator(null);
+    void requestEvaluatorModelAccess({ data: undefined })
+      .then((access) => {
+        if (!active) return;
+        if (!access.ok) {
+          setModelKey(null);
+          setEvaluator(false);
+          return;
+        }
+        setModelKey(access.modelKey);
+        setEvaluator(true);
+      })
+      .catch(() => {
+        if (active) {
+          setModelKey(null);
+          setEvaluator(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [requestEvaluatorModelAccess, user?.email]);
 
   useEffect(() => {
-    if (warmedUp.current || evaluator !== true) return;
+    if (warmedUp.current || evaluator !== true || !modelKey) return;
     warmedUp.current = true;
-    getModel().catch(() => {
+    getModel(modelKey).catch(() => {
+      warmedUp.current = false;
       toast.error("Couldn't load the freshness model. Check your connection and try again.");
     });
     getClassNames().catch(() => {
@@ -151,10 +247,14 @@ export default function ScanWithModel() {
 
 
   async function handleCapture(blob: Blob) {
+    if (!modelKey) {
+      toast.error("Unlock evaluator access before using the model.");
+      return;
+    }
     setBusy(true);
     setResult(null);
     try {
-      const model = await getModel();
+      const model = await getModel(modelKey);
       const classNames = await getClassNames();
       const tf = window.tf;
 

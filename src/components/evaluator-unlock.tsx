@@ -21,7 +21,7 @@ export function EvaluatorUnlock({ onUnlocked }: { onUnlocked?: () => void }) {
         toast.error("That code didn't work.");
         return;
       }
-      markEvaluatorSession();
+      markEvaluatorSession(res.modelKey);
       toast.success("Evaluator features unlocked.");
       setCode("");
       onUnlocked?.();

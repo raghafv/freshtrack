@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { EVALUATOR_EMAIL } from "@/lib/evaluator";
 
 async function sha(s: string) {
@@ -53,5 +54,24 @@ export const evaluatorVerify = createServerFn({ method: "POST" })
     const envCode = (process.env["EVALUATOR_CODE"] || "").toLowerCase();
     const allowed = envCode.split(",").map((s) => s.trim()).filter(Boolean);
     if (allowed.length === 0 || !allowed.includes(input)) return { ok: false as const };
-    return { ok: true as const };
+
+    const { createEvaluatorModelAccessKey } = await import("@/lib/evaluator-model.server");
+    const modelKey = await createEvaluatorModelAccessKey();
+    if (!modelKey) return { ok: false as const };
+    return { ok: true as const, modelKey };
+  });
+
+/** Supplies the model key only to the authenticated evaluator account. */
+export const evaluatorModelAccess = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const email = context.claims["email"];
+    if (typeof email !== "string" || email.toLowerCase() !== EVALUATOR_EMAIL) {
+      return { ok: false as const };
+    }
+
+    const { createEvaluatorModelAccessKey } = await import("@/lib/evaluator-model.server");
+    const modelKey = await createEvaluatorModelAccessKey();
+    if (!modelKey) return { ok: false as const };
+    return { ok: true as const, modelKey };
   });
