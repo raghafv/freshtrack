@@ -214,6 +214,73 @@ async function assertOwner(context: { supabase: any; userId: string; claims?: an
   if (!(await isOwner(context))) throw new Error("Forbidden");
 }
 
+function supportPhotoPath(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const match = value.match(/support-images\/([^?#]+)/);
+  const candidate = match?.[1] ?? value;
+  try {
+    const path = decodeURIComponent(candidate);
+    return /^[0-9a-f-]{36}\/[\w-]+\.[a-z0-9]+$/i.test(path) && !path.includes("..")
+      ? path
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+async function rotateLegacySupportPhotoLinks(admin: any) {
+  const storage = admin.storage.from("support-images");
+  const pageSize = 100;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data: tickets, error } = await admin
+      .from("support_tickets")
+      .select("id, user_id, image_urls")
+      .order("created_at", { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw new Error("Could not protect support photos before removing access.");
+    if (!tickets?.length) return;
+
+    for (const ticket of tickets) {
+      const references = (ticket.image_urls ?? []) as string[];
+      if (!ticket.user_id || references.length === 0) continue;
+      const nextReferences = [...references];
+      const moved: { index: number; oldPath: string; newPath: string }[] = [];
+
+      for (let index = 0; index < references.length; index += 1) {
+        const reference = references[index];
+        if (!reference?.includes("/storage/v1/object/sign/support-images/")) continue;
+        const oldPath = supportPhotoPath(reference);
+        if (!oldPath || !oldPath.startsWith(`${ticket.user_id}/`)) continue;
+        const extension = oldPath.split(".").pop() ?? "jpg";
+        const newPath = `${ticket.user_id}/${crypto.randomUUID()}.${extension}`;
+        const { error: moveError } = await storage.move(oldPath, newPath);
+        if (moveError) {
+          for (const entry of [...moved].reverse()) {
+            await storage.move(entry.newPath, entry.oldPath);
+          }
+          throw new Error("Could not protect support photos before removing access.");
+        }
+        moved.push({ index, oldPath, newPath });
+      }
+
+      if (moved.length === 0) continue;
+      for (const entry of moved) nextReferences[entry.index] = entry.newPath;
+      const { error: updateError } = await admin
+        .from("support_tickets")
+        .update({ image_urls: nextReferences })
+        .eq("id", ticket.id);
+      if (updateError) {
+        for (const entry of [...moved].reverse()) {
+          await storage.move(entry.newPath, entry.oldPath);
+        }
+        throw new Error("Could not protect support photos before removing access.");
+      }
+    }
+
+    if (tickets.length < pageSize) return;
+  }
+}
+
 /** True only for the permanent owner - unlocks the role-management panel. */
 export const amIOwner = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -307,6 +374,14 @@ export const setAdminByEmail = createServerFn({ method: "POST" })
       if (error) throw new Error("Could not grant admin access.");
       return { ok: true, message: `${data.email} is now an admin.` };
     }
+
+    const { data: currentRole } = await supabaseAdmin
+      .from("user_roles")
+      .select("user_id")
+      .eq("user_id", targetId)
+      .eq("role", "admin")
+      .maybeSingle();
+    if (currentRole) await rotateLegacySupportPhotoLinks(supabaseAdmin);
 
     const { error } = await supabaseAdmin
       .from("user_roles")
@@ -418,22 +493,80 @@ export const getAdminProducts = createServerFn({ method: "GET" })
     return { total: count ?? rows?.length ?? 0, rows: (rows ?? []) as AdminProductRow[] };
   });
 
+/** Owner/admin ticket list without exposing stored screenshot links. */
+export const getAdminSupportTickets = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    await rotateLegacySupportPhotoLinks(supabaseAdmin);
+    const { data, error } = await supabaseAdmin
+      .from("support_tickets")
+      .select("id, user_id, user_email, category, message, status, admin_reply, replied_at, created_at, image_urls")
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (error) throw new Error("Could not load support tickets.");
+    return {
+      tickets: (data ?? []).map((ticket) => ({
+        id: ticket.id,
+        user_id: ticket.user_id,
+        user_email: ticket.user_email,
+        category: ticket.category,
+        message: ticket.message,
+        status: ticket.status,
+        admin_reply: ticket.admin_reply,
+        replied_at: ticket.replied_at,
+        created_at: ticket.created_at,
+        image_count: ticket.image_urls.length,
+        image_urls: [] as string[],
+      })),
+    };
+  });
+
+/** Fetch support screenshots without creating reusable storage links. */
+export const getSupportTicketPhotos = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { ticketId: string }) => {
+    if (!/^[0-9a-f-]{36}$/i.test(data?.ticketId ?? "")) throw new Error("Invalid ticket");
+    return { ticketId: data.ticketId };
+  })
+  .handler(async ({ data, context }): Promise<{ images: string[] }> => {
+    await assertAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: ticket, error } = await supabaseAdmin
+      .from("support_tickets")
+      .select("user_id, image_urls, status")
+      .eq("id", data.ticketId)
+      .maybeSingle();
+    if (error || !ticket || ticket.status === "deleted_by_admin") {
+      throw new Error("Ticket attachments are unavailable.");
+    }
+
+    const prefix = `${ticket.user_id}/`;
+    const paths = ticket.image_urls
+      .map(supportPhotoPath)
+      .filter((path): path is string => Boolean(path && path.startsWith(prefix) && !path.includes("..")))
+      .slice(0, 3);
+    const { getPrivateImageDataUrl } = await import("@/lib/private-storage.server");
+    const images = await Promise.all(
+      paths.map((path) => getPrivateImageDataUrl("support-images", path)),
+    );
+    return { images };
+  });
+
 export interface PendingProductRow {
   id: string;
   barcode: string;
   name: string;
   quantity: string | null;
-  image_url: string | null;
-  back_image_url: string | null;
+  image_url: boolean;
+  back_image_url: boolean;
   shelf_life_days: number | null;
   submitted_by: string | null;
   submitter_email: string | null;
   status: string;
   created_at: string;
 }
-
-const PENDING_PHOTO_LINK_TTL_SECONDS = 5 * 60;
-const CATALOG_PHOTO_LINK_TTL_SECONDS = 60 * 60 * 24 * 365;
 
 function pendingPhotoPath(value: string | null | undefined): string | null {
   if (!value) return null;
@@ -485,26 +618,55 @@ export const getPendingProducts = createServerFn({ method: "GET" })
       for (const p of profiles ?? []) emails.set(p.id, p.email);
     }
 
-    const reviewedRows = await Promise.all((rows ?? []).map(async (r) => {
-      const signPhoto = async (value: string | null) => {
-        if (!value) return null;
+    const reviewedRows = (rows ?? []).map((r) => {
+      const hasOwnedPhoto = (value: string | null) => {
         const path = pendingPhotoPath(value);
-        if (!path) return value;
-        if (!r.submitted_by || !path.startsWith(`${r.submitted_by}/`) || path.includes("..")) return null;
-        const { data: signed, error: signError } = await supabaseAdmin.storage
-          .from("pantry-images")
-          .createSignedUrl(path, PENDING_PHOTO_LINK_TTL_SECONDS);
-        return signError ? null : signed?.signedUrl ?? null;
+        return Boolean(
+          path && r.submitted_by && path.startsWith(`${r.submitted_by}/`) && !path.includes(".."),
+        );
       };
       return {
         ...r,
-        image_url: await signPhoto(r.image_url),
-        back_image_url: await signPhoto(r.back_image_url),
+        image_url: hasOwnedPhoto(r.image_url),
+        back_image_url: hasOwnedPhoto(r.back_image_url),
         submitter_email: r.submitted_by ? (emails.get(r.submitted_by) ?? null) : null,
       };
-    }));
+    });
 
     return { rows: reviewedRows as PendingProductRow[] };
+  });
+
+/** Return pending product photos only to an admin who is authorized now. */
+export const getPendingProductPhotos = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { id: string }) => {
+    if (!/^[0-9a-f-]{36}$/i.test(data?.id ?? "")) throw new Error("Invalid submission");
+    return { id: data.id };
+  })
+  .handler(async ({ data, context }): Promise<{ front: string | null; back: string | null }> => {
+    await assertAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: row, error } = await supabaseAdmin
+      .from("pending_products")
+      .select("submitted_by, image_url, back_image_url, status")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (error || !row || row.status !== "pending" || !row.submitted_by) {
+      throw new Error("Submission photos are unavailable.");
+    }
+
+    const ownedPath = (value: string | null) => {
+      const path = pendingPhotoPath(value);
+      return path && path.startsWith(`${row.submitted_by}/`) && !path.includes("..") ? path : null;
+    };
+    const frontPath = ownedPath(row.image_url);
+    const backPath = ownedPath(row.back_image_url);
+    const { getPrivateImageDataUrl } = await import("@/lib/private-storage.server");
+    const [front, back] = await Promise.all([
+      frontPath ? getPrivateImageDataUrl("pantry-images", frontPath).catch(() => null) : null,
+      backPath ? getPrivateImageDataUrl("pantry-images", backPath).catch(() => null) : null,
+    ]);
+    return { front, back };
   });
 
 /** Approve a submission: move it into the global products catalog. */
@@ -552,11 +714,7 @@ export const approvePendingProduct = createServerFn({ method: "POST" })
     const submittedPhotoPath = pendingPhotoPath(row.image_url);
     if (submittedPhotoPath) {
       if (row.submitted_by && submittedPhotoPath.startsWith(`${row.submitted_by}/`) && !submittedPhotoPath.includes("..")) {
-        const { data: signed, error: signError } = await supabaseAdmin.storage
-          .from("pantry-images")
-          .createSignedUrl(submittedPhotoPath, CATALOG_PHOTO_LINK_TTL_SECONDS);
-        if (signError) throw signError;
-        catalogImageUrl = signed.signedUrl;
+        catalogImageUrl = submittedPhotoPath;
       } else {
         catalogImageUrl = null;
       }
@@ -702,6 +860,22 @@ export const deleteAdminProduct = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<{ ok: true }> => {
     await assertAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: product, error: readError } = await supabaseAdmin
+      .from("products")
+      .select("image_url, back_image_url, standard_image_url")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (readError) throw readError;
+    if (!product) throw new Error("Product not found");
+    const photoPaths = [...new Set(
+      [product.image_url, product.back_image_url, product.standard_image_url]
+        .map(pendingPhotoPath)
+        .filter((path): path is string => Boolean(path)),
+    )];
+    if (photoPaths.length) {
+      const { error: photoError } = await supabaseAdmin.storage.from("pantry-images").remove(photoPaths);
+      if (photoError) throw new Error("Could not remove the product photo.");
+    }
     const { error } = await supabaseAdmin.from("products").delete().eq("id", data.id);
     if (error) throw error;
     return { ok: true };
@@ -726,9 +900,8 @@ export const deleteSupportTicket = createServerFn({ method: "POST" })
     // path pointing at another user's files is ignored.
     const ownerPrefix = ticket?.user_id ? `${ticket.user_id}/` : null;
     const paths = ((ticket?.image_urls as string[] | null) ?? [])
-      .map((u) => u.match(/support-images\/([^?]+)/)?.[1])
+      .map(supportPhotoPath)
       .filter((p): p is string => !!p)
-      .map((p) => decodeURIComponent(p))
       .filter((p) => ownerPrefix !== null && p.startsWith(ownerPrefix) && !p.includes(".."));
     if (paths.length) await supabaseAdmin.storage.from("support-images").remove(paths);
     // Wipe content; keep a stub so the sender sees "Admin deleted your ticket".

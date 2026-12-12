@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { getAdminSupportTickets } from "@/lib/admin.functions";
 
 export const SUPPORT_CATEGORIES = [
   "Bug or glitch",
@@ -18,13 +20,14 @@ export interface SupportTicket {
   category: string;
   message: string;
   image_urls: string[];
+  image_count: number;
   status: string;
   admin_reply: string | null;
   replied_at: string | null;
   created_at: string;
 }
 
-/** Upload one support screenshot and return a long-lived signed link. */
+/** Upload one private support screenshot and return only its storage path. */
 export async function uploadSupportImage(userId: string, file: File) {
   const ext = (file.name.split(".").pop() || "jpg").toLowerCase().slice(0, 5);
   const path = `${userId}/${crypto.randomUUID()}.${ext}`;
@@ -33,10 +36,7 @@ export async function uploadSupportImage(userId: string, file: File) {
     upsert: false,
   });
   if (error) throw error;
-  const { data } = await supabase.storage
-    .from("support-images")
-    .createSignedUrl(path, 60 * 60 * 24 * 365);
-  return data?.signedUrl ?? null;
+  return path;
 }
 
 /** Tickets the signed-in person has sent (admins additionally see everyone's). */
@@ -53,23 +53,22 @@ export function useMyTickets() {
         .order("created_at", { ascending: false })
         .limit(30);
       if (error) throw error;
-      return (data ?? []) as SupportTicket[];
+      return ((data ?? []) as Omit<SupportTicket, "image_count">[]).map((ticket) => ({
+        ...ticket,
+        image_count: ticket.image_urls.length,
+      }));
     },
   });
 }
 
-/** Every ticket in the app - returns nothing for non-admins thanks to access rules. */
+/** Load every ticket through the server-side admin check. */
 export function useAllTickets() {
+  const fetchTickets = useServerFn(getAdminSupportTickets);
   return useQuery({
     queryKey: ["support-tickets", "all"],
     queryFn: async (): Promise<SupportTicket[]> => {
-      const { data, error } = await supabase
-        .from("support_tickets")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(200);
-      if (error) throw error;
-      return ((data ?? []) as SupportTicket[]).filter((t) => t.status !== "deleted_by_admin");
+      const { tickets } = await fetchTickets({ data: undefined });
+      return (tickets as SupportTicket[]).filter((ticket) => ticket.status !== "deleted_by_admin");
     },
   });
 }
@@ -80,17 +79,17 @@ export function useSubmitTicket() {
   return useMutation({
     mutationFn: async (input: { category: string; message: string; files: File[] }) => {
       if (!user) throw new Error("Please sign in first.");
-      const urls: string[] = [];
+      const paths: string[] = [];
       for (const file of input.files.slice(0, 3)) {
-        const url = await uploadSupportImage(user.id, file);
-        if (url) urls.push(url);
+        const path = await uploadSupportImage(user.id, file);
+        if (path) paths.push(path);
       }
       const { error } = await supabase.from("support_tickets").insert({
         user_id: user.id,
         user_email: user.email ?? null,
         category: input.category,
         message: input.message.trim(),
-        image_urls: urls,
+        image_urls: paths,
       });
       if (error) throw error;
     },

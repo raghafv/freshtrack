@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CURATED_RECIPES, matchRecipe, normalize } from "./curated-recipes";
+import { CURATED_RECIPES } from "./curated-recipes.server";
+import { matchRecipe, normalize } from "./curated-recipes";
 
 describe("curated cookbook", () => {
   it("ships all 29 recipes", () => {

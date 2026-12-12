@@ -12,7 +12,7 @@ import { QuickAddDialog } from "@/components/quick-add-dialog";
 import { ItemFormDialog, type ItemFormPrefill } from "@/components/item-form-dialog";
 import { useSettings } from "@/lib/data";
 import { useAuth } from "@/lib/auth";
-import { isEvaluatorSession, isEvaluatorUser } from "@/lib/evaluator";
+import { isEvaluatorUser, useEvaluatorAccess } from "@/lib/evaluator";
 
 type Option = {
   key: string;
@@ -52,6 +52,7 @@ export function AddSheet({
 }) {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { modelKey } = useEvaluatorAccess();
   const { data: settings } = useSettings();
   const [quickOpen, setQuickOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
@@ -59,8 +60,8 @@ export function AddSheet({
   const [evaluator, setEvaluator] = useState(false);
 
   useEffect(() => {
-    if (open) setEvaluator(isEvaluatorUser(user?.email) || isEvaluatorSession());
-  }, [open, user?.email]);
+    if (open) setEvaluator(isEvaluatorUser(user?.email) || Boolean(modelKey));
+  }, [open, user?.email, modelKey]);
 
   const options = evaluator ? [...BASE_OPTIONS, MODEL_OPTION] : BASE_OPTIONS;
 

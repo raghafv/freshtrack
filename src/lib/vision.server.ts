@@ -2,6 +2,8 @@ import { isLikelyFood } from "@/lib/food-guard";
 import type { DetectedGrocery, LabelDates, ReceiptLine } from "@/lib/vision.types";
 
 const TRANSIENT = new Set([429, 500, 502, 503, 504]);
+const SAFE_IMAGE_DATA_URL = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+const MAX_IMAGE_DATA_URL_LENGTH = 15 * 1024 * 1024;
 
 function featureTimeoutMs(feature: string): number {
   // Receipts are dense and need more time; single-photo detection should be fast.
@@ -170,6 +172,9 @@ const PROVIDERS = [
 ];
 
 async function callVision(image: string, system: string, instruction: string, feature: string, userId: string) {
+  if (image.length > MAX_IMAGE_DATA_URL_LENGTH || !SAFE_IMAGE_DATA_URL.test(image)) {
+    throw new Error("Unsupported image input");
+  }
   const maxTokens = featureMaxTokens(feature);
   const timeoutMs = featureTimeoutMs(feature);
   let lastError = "No vision provider is configured.";

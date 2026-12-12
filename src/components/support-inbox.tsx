@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { Copy, Inbox, Loader2, Mail, Trash2 } from "lucide-react";
+import { Copy, ImagePlus, Inbox, Loader2, Mail, Trash2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { deleteSupportTicket } from "@/lib/admin.functions";
+import { deleteSupportTicket, getSupportTicketPhotos } from "@/lib/admin.functions";
 import { deleteFeedback } from "@/lib/feedback";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,7 +16,26 @@ function TicketCard({ ticket }: { ticket: SupportTicket }) {
   const update = useUpdateTicket();
   const qc = useQueryClient();
   const del = useServerFn(deleteSupportTicket);
+  const getPhotos = useServerFn(getSupportTicketPhotos);
   const [deleting, setDeleting] = useState(false);
+  const [photos, setPhotos] = useState<string[] | null>(null);
+  const [loadingPhotos, setLoadingPhotos] = useState(false);
+
+  async function togglePhotos() {
+    if (photos) {
+      setPhotos(null);
+      return;
+    }
+    setLoadingPhotos(true);
+    try {
+      const result = await getPhotos({ data: { ticketId: ticket.id } });
+      setPhotos(result.images);
+    } catch {
+      toast.error("Could not load ticket attachments");
+    } finally {
+      setLoadingPhotos(false);
+    }
+  }
 
   async function remove() {
     if (!window.confirm("Delete this ticket forever? It can't be recovered.")) return;
@@ -77,13 +96,19 @@ function TicketCard({ ticket }: { ticket: SupportTicket }) {
       </p>
       <p className="mt-2 whitespace-pre-wrap text-sm">{ticket.message}</p>
 
-      {ticket.image_urls.length > 0 ? (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {ticket.image_urls.map((url) => (
-            <a key={url} href={url} target="_blank" rel="noreferrer">
-              <img src={url} alt="Attachment" className="h-24 w-24 rounded-xl object-cover" />
-            </a>
-          ))}
+      {ticket.image_count > 0 ? (
+        <div className="mt-3">
+          <Button size="sm" variant="secondary" className="rounded-xl" onClick={togglePhotos} disabled={loadingPhotos}>
+            {loadingPhotos ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <ImagePlus className="mr-2 h-3.5 w-3.5" />}
+            {photos ? "Hide attachments" : `View ${ticket.image_count} attachment${ticket.image_count === 1 ? "" : "s"}`}
+          </Button>
+          {photos ? (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {photos.map((src, index) => (
+                <img key={`${ticket.id}-${index}`} src={src} alt={`Attachment ${index + 1}`} className="h-24 w-24 rounded-xl object-cover" />
+              ))}
+            </div>
+          ) : null}
         </div>
       ) : null}
 

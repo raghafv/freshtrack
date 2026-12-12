@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, ChefHat, Clock, Flame, ShoppingCart, Sparkles, Users, X } from "lucide-react";
@@ -6,14 +8,47 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/lib/auth";
 import { usePantryItems, useShoppingMutations } from "@/lib/data";
-import { CURATED_RECIPES, matchRecipe, recipeUses, type CuratedRecipe } from "@/lib/curated-recipes";
+import { matchRecipe, recipeUses, type CuratedRecipe } from "@/lib/curated-recipes";
+import { getCuratedRecipes } from "@/lib/curated-recipes.functions";
 import { foodImage } from "@/lib/food-image";
 
 /** Offline cookbook: 29 tested recipes ranked by what is already in the pantry. */
 export function Cookbook() {
+  const { user } = useAuth();
+  const fetchRecipes = useServerFn(getCuratedRecipes);
   const { data: items = [] } = usePantryItems();
   const pantry = useMemo(() => items.map((i) => i.name), [items]);
+  const recipesQuery = useQuery({
+    queryKey: ["curated-recipes", user?.id],
+    enabled: Boolean(user?.id),
+    queryFn: async () => {
+      if (!user?.id) return [];
+      const cacheKey = `freshtrack.cookbook.${user.id}`;
+      try {
+        const fresh = await fetchRecipes({ data: undefined });
+        try {
+          localStorage.setItem(cacheKey, JSON.stringify(fresh));
+        } catch {
+          /* A full or private browser can still use the online recipe list. */
+        }
+        return fresh;
+      } catch (error) {
+        try {
+          const cached = localStorage.getItem(cacheKey);
+          if (cached) {
+            const parsed: unknown = JSON.parse(cached);
+            if (Array.isArray(parsed)) return parsed as CuratedRecipe[];
+          }
+        } catch {
+          /* Ignore invalid offline cache and preserve the original error. */
+        }
+        throw error;
+      }
+    },
+  });
+  const recipes = recipesQuery.data ?? [];
   const [picked, setPicked] = useState<string[]>([]);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
@@ -26,11 +61,11 @@ export function Cookbook() {
 
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return CURATED_RECIPES.map((r) => ({ r, m: matchRecipe(r, pantry) }))
+    return recipes.map((r) => ({ r, m: matchRecipe(r, pantry) }))
       .filter(({ r }) => picked.every((p) => recipeUses(r, p)))
       .filter(({ r }) => !t || suggestions.length > 0 || r.title.toLowerCase().includes(t) || recipeUses(r, t))
       .sort((a, b) => b.m.score - a.m.score);
-  }, [pantry, picked, q, suggestions.length]);
+  }, [pantry, picked, q, recipes, suggestions.length]);
 
   return (
     <section>
@@ -75,7 +110,15 @@ export function Cookbook() {
         )}
       </div>
 
-      {list.length === 0 && (
+      {recipesQuery.isLoading && (
+        <p className="py-10 text-center text-sm text-muted-foreground">Loading your cookbook…</p>
+      )}
+      {recipesQuery.isError && recipes.length === 0 && (
+        <p className="py-10 text-center text-sm text-muted-foreground">
+          Cookbook unavailable. Reconnect and try again.
+        </p>
+      )}
+      {!recipesQuery.isLoading && !recipesQuery.isError && list.length === 0 && (
         <p className="py-10 text-center text-sm text-muted-foreground">No recipe uses all of those together.</p>
       )}
       <ul className="space-y-3">

@@ -6,6 +6,7 @@ import { BottomNav } from "@/components/layout";
 import { PushPrompt } from "@/components/push-prompt";
 import { OnboardingDialog } from "@/components/onboarding-dialog";
 import { useAuth } from "@/lib/auth";
+import { EvaluatorAccessProvider } from "@/lib/evaluator";
 import {useClearAssistant,useNotifications} from "@/lib/data";
 
 
@@ -30,7 +31,11 @@ function ShellLayout() {
     );
   }
 
-  return <AuthedShell />;
+  return (
+    <EvaluatorAccessProvider key={session?.user.id ?? "signed-out"}>
+      <AuthedShell />
+    </EvaluatorAccessProvider>
+  );
 }
 
 const CHAT_SESSION_KEY = "freshtrack.chat.session";

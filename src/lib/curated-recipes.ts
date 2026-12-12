@@ -1,5 +1,3 @@
-import data from "@/data/curated-recipes.json";
-
 export interface CuratedRecipe {
   title: string;
   cuisine: string;
@@ -13,8 +11,6 @@ export interface CuratedRecipe {
   steps: string[];
   tips?: string[];
 }
-
-export const CURATED_RECIPES = data as CuratedRecipe[];
 
 /** Basics most kitchens always have; not counted as "missing". */
 const STAPLES = /^(water|salt|sugar|oil|cooking oil|ice)$/;

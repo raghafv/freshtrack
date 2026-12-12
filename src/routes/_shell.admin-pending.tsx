@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
-import { ArrowLeft, Check, Loader2, PackageSearch, X } from "lucide-react";
+import { ArrowLeft, Check, ImagePlus, Loader2, PackageSearch, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,7 @@ import { PageContainer } from "@/components/layout";
 import {
   approvePendingProduct,
   getPendingProducts,
+  getPendingProductPhotos,
   rejectPendingProduct,
 } from "@/lib/admin.functions";
 
@@ -108,30 +109,7 @@ function AdminPendingPage() {
                 </div>
 
                 {row.image_url || row.back_image_url ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    {[
-                      { src: row.image_url, label: "Front" },
-                      { src: row.back_image_url, label: "Back" },
-                    ].map((p) => (
-                      <div key={p.label} className="space-y-1">
-                        {p.src ? (
-                          <a href={p.src} target="_blank" rel="noreferrer">
-                          <img
-                            src={p.src}
-                            alt={`${row.name} ${p.label.toLowerCase()} photo`}
-                            className="aspect-square w-full rounded-2xl object-cover"
-                            loading="lazy"
-                          />
-                          </a>
-                        ) : (
-                          <div className="flex aspect-square w-full items-center justify-center rounded-2xl bg-muted/50 text-[11px] text-muted-foreground">
-                            No photo
-                          </div>
-                        )}
-                        <p className="text-center text-[10.5px] text-muted-foreground">{p.label}</p>
-                      </div>
-                    ))}
-                  </div>
+                  <PendingProductPhotos id={row.id} />
                 ) : null}
 
                 <Input
@@ -195,5 +173,54 @@ function AdminPendingPage() {
         </div>
       )}
     </PageContainer>
+  );
+}
+
+function PendingProductPhotos({ id }: { id: string }) {
+  const fetchPhotos = useServerFn(getPendingProductPhotos);
+  const [images, setImages] = useState<{ front: string | null; back: string | null } | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function toggle() {
+    if (images) {
+      setImages(null);
+      return;
+    }
+    setLoading(true);
+    try {
+      setImages(await fetchPhotos({ data: { id } }));
+    } catch {
+      toast.error("Could not load submission photos");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <Button type="button" size="sm" variant="secondary" className="rounded-xl" onClick={toggle} disabled={loading}>
+        {loading ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <ImagePlus className="mr-2 h-3.5 w-3.5" />}
+        {images ? "Hide photos" : "View submission photos"}
+      </Button>
+      {images ? (
+        <div className="grid grid-cols-2 gap-2">
+          {[
+            { src: images.front, label: "Front" },
+            { src: images.back, label: "Back" },
+          ].map((photo) => (
+            <div key={photo.label} className="space-y-1">
+              {photo.src ? (
+                <img src={photo.src} alt={`${photo.label} product photo`} className="aspect-square w-full rounded-2xl object-cover" />
+              ) : (
+                <div className="flex aspect-square items-center justify-center rounded-2xl bg-muted/50 text-[11px] text-muted-foreground">
+                  No photo
+                </div>
+              )}
+              <p className="text-center text-[10.5px] text-muted-foreground">{photo.label}</p>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }

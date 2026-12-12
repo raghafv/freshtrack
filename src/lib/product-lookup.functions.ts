@@ -20,6 +20,22 @@ export const lookupCatalogProduct = createServerFn({ method: "POST" })
       .select("barcode,name,brand,category,size,image_url,shelf_life_days,storage,source")
       .eq("barcode", data.barcode)
       .maybeSingle();
-    if (error) return { product: null };
-    return { product: row ?? null };
+    if (error || !row) return { product: null };
+
+    const storedImage = row.image_url;
+    const imagePath = storedImage?.match(/pantry-images\/([^?#]+)/)?.[1] ?? storedImage;
+    let imageUrl = storedImage;
+    if (imagePath && /^[0-9a-f-]{36}\/[\w-]+\.[a-z0-9]+$/i.test(imagePath)) {
+      try {
+        const path = decodeURIComponent(imagePath);
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { data: signed, error: signError } = await supabaseAdmin.storage
+          .from("pantry-images")
+          .createSignedUrl(path, 60 * 60 * 24 * 365);
+        if (!signError) imageUrl = signed?.signedUrl ?? null;
+      } catch {
+        imageUrl = null;
+      }
+    }
+    return { product: { ...row, image_url: imageUrl } };
   });

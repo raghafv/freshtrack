@@ -2,7 +2,7 @@ import { friendlyMessage } from "@/lib/errors";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
-import { isEvaluatorSession, isEvaluatorUser } from "@/lib/evaluator";
+import { isEvaluatorUser, useEvaluatorAccess } from "@/lib/evaluator";
 import { ArrowLeft, Loader2, Palette, Ruler, ShieldAlert, Bell } from "lucide-react";
 
 import { toast } from "sonner";
@@ -69,6 +69,7 @@ function SettingsPage() {
   const { data: settings } = useSettings();
   const update = useUpdateSettings();
   const { signOut, user } = useAuth();
+  const { modelKey } = useEvaluatorAccess();
   const [evaluatorOn, setEvaluatorOn] = useState(false);
   const [currency, setCurrencyState] = useState<CurrencyCode>("INR");
   useEffect(() => {
@@ -81,8 +82,8 @@ function SettingsPage() {
     }
   }, [settings]);
   useEffect(() => {
-    setEvaluatorOn(isEvaluatorUser(user?.email) || isEvaluatorSession());
-  }, [user?.email]);
+    setEvaluatorOn(isEvaluatorUser(user?.email) || Boolean(modelKey));
+  }, [user?.email, modelKey]);
   const removeAccount = useServerFn(deleteAccount);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);

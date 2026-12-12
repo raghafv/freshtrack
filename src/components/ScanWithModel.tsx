@@ -22,11 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageContainer } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
-import {
-  getStoredEvaluatorModelKey,
-  isEvaluatorUser,
-  isEvaluatorSession,
-} from "@/lib/evaluator";
+import { isEvaluatorUser, useEvaluatorAccess } from "@/lib/evaluator";
 import { evaluatorModelAccess } from "@/lib/evaluator.functions";
 import { EvaluatorUnlock } from "@/components/evaluator-unlock";
 import { useRecordScan, uploadPantryImage } from "@/lib/data";
@@ -56,9 +52,14 @@ function loadScript(src: string): Promise<void> {
 }
 
 let modelPromise: Promise<any> | null = null;
-async function decryptModelAsset(path: string, key: CryptoKey) {
+async function importModelKey(modelKey: string) {
+  const rawKey = Uint8Array.from(atob(modelKey), (character) => character.charCodeAt(0));
+  return crypto.subtle.importKey("raw", rawKey, { name: "AES-GCM" }, false, ["decrypt"]);
+}
+
+async function decryptProtectedAsset(path: string, key: CryptoKey) {
   const assetPath = path.split("/").map(encodeURIComponent).join("/");
-  const response = await fetch(`/tfjs_model/${assetPath}.enc`);
+  const response = await fetch(`/${assetPath}.enc`);
   if (!response.ok) throw new Error("Protected model asset unavailable");
 
   const encrypted = new Uint8Array(await response.arrayBuffer());
@@ -69,9 +70,8 @@ async function decryptModelAsset(path: string, key: CryptoKey) {
 }
 
 async function loadEncryptedModel(modelKey: string) {
-  const rawKey = Uint8Array.from(atob(modelKey), (character) => character.charCodeAt(0));
-  const key = await crypto.subtle.importKey("raw", rawKey, { name: "AES-GCM" }, false, ["decrypt"]);
-  const modelBytes = await decryptModelAsset("model.json", key);
+  const key = await importModelKey(modelKey);
+  const modelBytes = await decryptProtectedAsset("tfjs_model/model.json", key);
   const modelJson = JSON.parse(new TextDecoder().decode(modelBytes)) as {
     modelTopology: unknown;
     weightsManifest: Array<{ paths: string[]; weights: unknown[] }>;
@@ -83,7 +83,7 @@ async function loadEncryptedModel(modelKey: string) {
 
   const weightSpecs = groups.flatMap((group) => group.weights);
   const weightParts = await Promise.all(
-    groups.flatMap((group) => group.paths.map((path) => decryptModelAsset(path, key))),
+    groups.flatMap((group) => group.paths.map((path) => decryptProtectedAsset(`tfjs_model/${path}`, key))),
   );
   const byteLength = weightParts.reduce((total, part) => total + part.byteLength, 0);
   const weightData = new Uint8Array(byteLength);
@@ -114,9 +114,11 @@ async function getModel(modelKey: string) {
 }
 
 let classNamesPromise: Promise<string[]> | null = null;
-async function getClassNames() {
+async function getClassNames(modelKey: string) {
   if (!classNamesPromise) {
-    classNamesPromise = fetch("/class_names.json").then((r) => r.json());
+    classNamesPromise = importModelKey(modelKey)
+      .then((key) => decryptProtectedAsset("class_names.json", key))
+      .then((bytes) => JSON.parse(new TextDecoder().decode(bytes)) as string[]);
   }
   return classNamesPromise;
 }
@@ -149,6 +151,7 @@ function parseLabel(raw: string): { name: string; healthy: boolean } {
 
 export default function ScanWithModel() {
   const { user } = useAuth();
+  const { modelKey, setModelKey } = useEvaluatorAccess();
   const navigate = useNavigate();
   const recordScan = useRecordScan();
   const requestEvaluatorModelAccess = useServerFn(evaluatorModelAccess);
@@ -158,24 +161,19 @@ export default function ScanWithModel() {
   const lastBlob = useRef<Blob | null>(null);
   const warmedUp = useRef(false);
   const [showProduce, setShowProduce] = useState(false);
-  const [modelKey, setModelKey] = useState<string | null>(null);
 
   // Evaluator gate: null while auth is still loading, true when the visitor may
   // see the showcase, false when the passcode screen should show instead.
   const [evaluator, setEvaluator] = useState<boolean | null>(null);
   useEffect(() => {
     let active = true;
-    const savedKey = isEvaluatorSession() ? getStoredEvaluatorModelKey() : null;
-    if (savedKey) {
-      setModelKey(savedKey);
+    if (modelKey) {
       setEvaluator(true);
       return () => {
         active = false;
       };
     }
-
     if (!isEvaluatorUser(user?.email)) {
-      setModelKey(null);
       setEvaluator(false);
       return () => {
         active = false;
@@ -187,7 +185,6 @@ export default function ScanWithModel() {
       .then((access) => {
         if (!active) return;
         if (!access.ok) {
-          setModelKey(null);
           setEvaluator(false);
           return;
         }
@@ -196,7 +193,6 @@ export default function ScanWithModel() {
       })
       .catch(() => {
         if (active) {
-          setModelKey(null);
           setEvaluator(false);
         }
       });
@@ -204,7 +200,7 @@ export default function ScanWithModel() {
     return () => {
       active = false;
     };
-  }, [requestEvaluatorModelAccess, user?.email]);
+  }, [modelKey, requestEvaluatorModelAccess, setModelKey, user?.email]);
 
   useEffect(() => {
     if (warmedUp.current || evaluator !== true || !modelKey) return;
@@ -213,10 +209,10 @@ export default function ScanWithModel() {
       warmedUp.current = false;
       toast.error("Couldn't load the freshness model. Check your connection and try again.");
     });
-    getClassNames().catch(() => {
+    getClassNames(modelKey).catch(() => {
       toast.error("Couldn't load class labels.");
     });
-  }, [evaluator]);
+  }, [evaluator, modelKey]);
 
   if (evaluator === null) {
     return (
@@ -228,7 +224,7 @@ export default function ScanWithModel() {
     );
   }
 
-  if (evaluator === false) {
+  if (evaluator === false || modelKey === null) {
     return (
       <PageContainer>
         <div className="mx-auto w-full max-w-md py-20">
@@ -237,13 +233,19 @@ export default function ScanWithModel() {
             <p className="mt-2 mb-4 text-sm text-muted-foreground">
               This capstone page is for evaluators only. Enter your evaluator code to continue.
             </p>
-            <EvaluatorUnlock onUnlocked={() => setEvaluator(true)} />
+            <EvaluatorUnlock
+              onUnlocked={(key) => {
+                setModelKey(key);
+                setEvaluator(true);
+              }}
+            />
           </div>
         </div>
       </PageContainer>
     );
   }
 
+  const authorizedModelKey = modelKey;
 
 
   async function handleCapture(blob: Blob) {
@@ -255,7 +257,7 @@ export default function ScanWithModel() {
     setResult(null);
     try {
       const model = await getModel(modelKey);
-      const classNames = await getClassNames();
+      const classNames = await getClassNames(modelKey);
       const tf = window.tf;
 
       const bitmap = await createImageBitmap(blob);
@@ -499,7 +501,8 @@ export default function ScanWithModel() {
             description="These curves plot training and validation accuracy and loss over 13 epochs. The dashed marker identifies where fine-tuning begins."
           />
           <ChartFigure
-            src="/accuracy_curve.png"
+            assetPath="accuracy_curve.png"
+            modelKey={authorizedModelKey}
             alt="Training chart showing accuracy and loss across epochs 0 to 12, with a dashed line marking the start of fine-tuning at epoch 7."
             caption="Accuracy and loss during training"
             linkLabel="Open accuracy and loss chart"
@@ -539,7 +542,8 @@ export default function ScanWithModel() {
             description="The confusion matrix breaks results out across all 28 item-and-condition labels."
           />
           <ChartFigure
-            src="/confusion_matrix.png"
+            assetPath="confusion_matrix.png"
+            modelKey={authorizedModelKey}
             alt="A 28 by 28 confusion matrix for fourteen produce types, each split into Healthy and Rotten classes. Most counts appear along the main diagonal, with some off-diagonal errors."
             caption="Confusion matrix · 28 produce-condition classes"
             linkLabel="Open full-size confusion matrix"
@@ -576,15 +580,7 @@ export default function ScanWithModel() {
             Class 12 capstone project. It is an educational prototype, not a substitute for checking
             produce yourself or following food safety guidance.
           </p>
-          <a
-            href="/FreshTrack_Technical_Explainer.pdf"
-            target="_blank"
-            rel="noreferrer"
-            className="mt-3 inline-flex items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline"
-          >
-            Read the full technical explainer (PDF)
-            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
+          <ProtectedDocumentLink modelKey={authorizedModelKey} />
         </footer>
       </div>
 
@@ -655,34 +651,87 @@ function ProcessStep({ number, title, text }: { number: string; title: string; t
 }
 
 function ChartFigure({
-  src,
+  assetPath,
+  modelKey,
   alt,
   caption,
   linkLabel,
 }: {
-  src: string;
+  assetPath: string;
+  modelKey: string;
   alt: string;
   caption: string;
   linkLabel: string;
 }) {
+  const src = useProtectedAssetUrl(assetPath, modelKey, "image/png");
   return (
     <figure className="overflow-hidden rounded-lg border border-border bg-card">
       <figcaption className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 text-sm font-semibold">
         <span>{caption}</span>
-        <a
-          href={src}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-4 hover:underline"
-        >
-          {linkLabel}
-          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-        </a>
+        {src ? (
+          <a
+            href={src}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-4 hover:underline"
+          >
+            {linkLabel}
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+          </a>
+        ) : null}
       </figcaption>
       <div className="bg-background p-2 sm:p-4">
-        <img src={src} alt={alt} loading="lazy" className="mx-auto h-auto w-full" />
+        {src ? (
+          <img src={src} alt={alt} loading="lazy" className="mx-auto h-auto w-full" />
+        ) : (
+          <div className="aspect-[3/2] animate-pulse rounded-md bg-muted" aria-hidden="true" />
+        )}
       </div>
     </figure>
+  );
+}
+
+function useProtectedAssetUrl(path: string, modelKey: string, contentType: string) {
+  const [url, setUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl: string | null = null;
+    void importModelKey(modelKey)
+      .then((key) => decryptProtectedAsset(path, key))
+      .then((bytes) => {
+        if (!active) return;
+        const buffer = new ArrayBuffer(bytes.byteLength);
+        new Uint8Array(buffer).set(bytes);
+        objectUrl = URL.createObjectURL(new Blob([buffer], { type: contentType }));
+        setUrl(objectUrl);
+      })
+      .catch(() => {
+        if (active) setUrl(null);
+      });
+
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [path, modelKey, contentType]);
+
+  return url;
+}
+
+function ProtectedDocumentLink({ modelKey }: { modelKey: string }) {
+  const src = useProtectedAssetUrl("FreshTrack_Technical_Explainer.pdf", modelKey, "application/pdf");
+  if (!src) return null;
+  return (
+    <a
+      href={src}
+      target="_blank"
+      rel="noreferrer"
+      className="mt-3 inline-flex items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline"
+    >
+      Read the full technical explainer (PDF)
+      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+    </a>
   );
 }
 

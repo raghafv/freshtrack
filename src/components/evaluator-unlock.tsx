@@ -4,10 +4,11 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { evaluatorVerify } from "@/lib/evaluator.functions";
-import { markEvaluatorSession } from "@/lib/evaluator";
+import { useEvaluatorAccess } from "@/lib/evaluator";
 
-/** Small passcode box that unlocks evaluator-only features on this device. */
-export function EvaluatorUnlock({ onUnlocked }: { onUnlocked?: () => void }) {
+/** Small passcode box that requests evaluator access from the server. */
+export function EvaluatorUnlock({ onUnlocked }: { onUnlocked?: (modelKey: string) => void }) {
+  const { setModelKey } = useEvaluatorAccess();
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -21,10 +22,10 @@ export function EvaluatorUnlock({ onUnlocked }: { onUnlocked?: () => void }) {
         toast.error("That code didn't work.");
         return;
       }
-      markEvaluatorSession(res.modelKey);
+      setModelKey(res.modelKey);
       toast.success("Evaluator features unlocked.");
       setCode("");
-      onUnlocked?.();
+      onUnlocked?.(res.modelKey);
     } catch {
       toast.error("Couldn't check the code. Try again.");
     } finally {
