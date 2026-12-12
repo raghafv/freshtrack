@@ -3,7 +3,9 @@ import { motion, useInView } from "framer-motion";
 import { ArrowRight, CalendarClock, Check, ChefHat, Clock, Plus, ScanLine, Search } from "lucide-react";
 import { foodImage } from "@/lib/food-image";
 
-const STEPS = [
+type MockupKind = "scan" | "pantry" | "recipe";
+
+const STEPS: { step: string; title: string; body: string; mockup: MockupKind }[] = [
   {
     step: "01",
     title: "Scan what you bought",
@@ -75,8 +77,6 @@ export function LandingHowItWorks() {
     </section>
   );
 }
-
-type MockupKind = "scan" | "pantry" | "recipe";
 
 function ProductMockup({ kind }: { kind: MockupKind }) {
   const title = kind === "scan" ? "Add to pantry" : kind === "pantry" ? "My pantry" : "Cookbook";
