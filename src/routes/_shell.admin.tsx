@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, ShieldCheck, UserMinus, UserPlus } from "lucide-react";
+import { ArrowLeft, Loader2, Search, ShieldCheck, UserMinus, UserPlus } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -139,6 +139,8 @@ function AdminRolesPanel() {
 
 function AdminPage() {
   const navigate = useNavigate();
+  const [userSearch, setUserSearch] = useState("");
+  const [showAllUsers, setShowAllUsers] = useState(false);
   const fetchOverview = useServerFn(getAdminOverview);
   const fetchOwner = useServerFn(amIOwner);
   const { data: ownerData } = useQuery({ queryKey: ["am-i-owner"], queryFn: () => fetchOwner({}) });
@@ -147,6 +149,11 @@ function AdminPage() {
     queryFn: () => fetchOverview({}),
     refetchInterval: 60_000,
   });
+  const searchTerm = userSearch.trim().toLowerCase();
+  const matchingUsers = (data?.users ?? []).filter((user) =>
+    `${user.full_name ?? ""} ${user.email ?? ""} ${user.user_id}`.toLowerCase().includes(searchTerm),
+  );
+  const visibleUsers = showAllUsers ? matchingUsers : matchingUsers.slice(0, 12);
 
   return (
     <PageContainer>
@@ -267,8 +274,37 @@ function AdminPage() {
               </div>
             </div>
 
+            <div className="mb-2 flex items-center gap-2">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={userSearch}
+                  onChange={(event) => setUserSearch(event.target.value)}
+                  placeholder="Search name, email or ID"
+                  aria-label="Search users"
+                  className="h-10 rounded-xl pl-9"
+                />
+              </div>
+              {matchingUsers.length > 12 ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-10 shrink-0 rounded-xl"
+                  aria-expanded={showAllUsers}
+                  onClick={() => setShowAllUsers((value) => !value)}
+                >
+                  {showAllUsers ? "Show less" : "Show all"}
+                </Button>
+              ) : null}
+            </div>
+            <p className="mb-3 text-xs text-muted-foreground">
+              {matchingUsers.length === 0
+                ? "No users match that search."
+                : `Showing ${visibleUsers.length} of ${matchingUsers.length} users`}
+            </p>
+
             <div className="space-y-2">
-              {data.users.map((u) => (
+              {visibleUsers.map((u) => (
                 <button
                   key={u.user_id}
                   type="button"

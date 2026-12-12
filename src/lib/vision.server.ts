@@ -116,31 +116,6 @@ const geminiVision: VisionCall = async (image, system, instruction, opts) => {
   };
 };
 
-const huggingFaceVision: VisionCall = async (image, system, instruction, opts) => {
-  const key = process.env.HUGGINGFACE_API_KEY;
-  if (!key) throw new Error("no key");
-  const model = "google/gemma-3-4b-it";
-  const response = await fetchBounded(
-    "https://router.huggingface.co/v1/chat/completions",
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: [{ type: "text", text: `${instruction}\nAnswer with raw JSON only.` }, { type: "image_url", image_url: { url: image } }] },
-        ],
-        max_tokens: opts.maxTokens,
-      }),
-    },
-    opts.timeoutMs,
-  );
-  if (!response.ok) throw new Error(`${model}: ${response.status} ${(await response.text()).slice(0, 200)}`);
-  const json = (await response.json()) as { choices?: { message?: { content?: string } }[] };
-  return { model, value: parseJsonish(json.choices?.[0]?.message?.content ?? "{}") };
-};
-
 const gatewayVision: VisionCall = async (image, system, instruction, opts) => {
   const key = process.env.LOVABLE_API_KEY;
   if (!key) throw new Error("no key");
@@ -167,7 +142,6 @@ const gatewayVision: VisionCall = async (image, system, instruction, opts) => {
 
 const PROVIDERS = [
   { name: "gemini", model: "gemini-3.1-flash-lite", call: geminiVision },
-  { name: "huggingface", model: "google/gemma-3-4b-it", call: huggingFaceVision },
   { name: "gateway", model: "google/gemini-3.6-flash", call: gatewayVision },
 ];
 

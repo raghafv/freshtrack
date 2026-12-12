@@ -49,6 +49,9 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-flag-saffron: var(--flag-saffron);
+  --color-flag-green: var(--flag-green);
+  --color-flag-chakra: var(--flag-chakra);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -66,6 +69,9 @@
 
 :root {
   --radius: 1.375rem;
+  --flag-saffron: #ff9933;
+  --flag-green: #138808;
+  --flag-chakra: #000080;
 
   /* Premium light - off-white canvas, pure white cards, stone-brown accent */
   --background: #fafafa;

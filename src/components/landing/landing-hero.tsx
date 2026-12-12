@@ -101,10 +101,32 @@ export function LandingHero() {
               See how it works
             </a>
             <span className="inline-flex items-center gap-2 rounded-full border border-white/20 px-4 py-2 text-[12px] text-white/80">
-              <span aria-hidden className="flex h-3 w-4 flex-col overflow-hidden rounded-[2px]">
-                <span className="flex-1 bg-[#FF9933]" />
-                <span className="flex-1 bg-white" />
-                <span className="flex-1 bg-[#138808]" />
+              <span aria-hidden className="flex h-4 w-5 flex-col overflow-hidden rounded-[2px]">
+                <span className="flex-1 bg-flag-saffron" />
+                <span className="relative flex-1 bg-card">
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="absolute left-1/2 top-1/2 h-1 w-1 -translate-x-1/2 -translate-y-1/2 text-flag-chakra"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <g stroke="currentColor" strokeWidth="1.5">
+                      {Array.from({ length: 24 }, (_, spoke) => (
+                        <line
+                          key={spoke}
+                          x1="12"
+                          y1="3"
+                          x2="12"
+                          y2="12"
+                          transform={`rotate(${spoke * 15} 12 12)`}
+                        />
+                      ))}
+                      <circle cx="12" cy="12" r="9.5" />
+                      <circle cx="12" cy="12" r="1.2" fill="currentColor" />
+                    </g>
+                  </svg>
+                </span>
+                <span className="flex-1 bg-flag-green" />
               </span>
               Made in India for kitchens worldwide
             </span>

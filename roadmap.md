@@ -1,9 +1,12 @@
 # FreshTrack remaining queue
 
-- [ ] Cookbook ingredient circles use the same real food photos as grocery lists; powdered red chilli maps to spice photography.
-- [ ] Add optional morning email alerts for expiring pantry items.
-- [ ] Review admin/provider cleanup without removing the configured vision fallback chain; separate barcode review tools and add user search controls.
-- [ ] Replace landing page placeholders with polished product mockups.
+- [x] Cookbook ingredient circles use real food photos; powdered red chilli maps to spice photography.
+- [ ] Optional morning email alerts for expiring pantry items (scheduled sending remains blocked pending a compliant delivery approach).
+- [ ] Remove the unused Hugging Face vision provider while preserving the active Gemini and Lovable fallback calls.
+- [ ] Add admin user search and a Show all control; keep pending submissions and approved barcodes in their dedicated admin pages.
+- [ ] Add the missing Ashoka Chakra to the landing page India flag.
+- [ ] Replace repeated landing photos with polished FreshTrack product-screen mockups.
+- [x] Surprise Me Cook This keeps idea cards until recipe generation succeeds.
 
 ## Selected security fixes completed
 - [x] Remove browser-controlled evaluator access and protect evaluator assets.

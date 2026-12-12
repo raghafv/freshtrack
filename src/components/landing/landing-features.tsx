@@ -8,42 +8,36 @@ const FEATURES = [
     title: "AI food detection",
     description:
       "Point your camera at the counter and FreshTrack recognises each item, its category and how long it will last.",
-    image: { name: "feature-camera-scan.jpg", label: "Camera scanning groceries" },
   },
   {
     icon: Barcode,
     title: "Barcode scanner",
     description:
       "Scan packaged goods against a barcode catalog that grows with every scan. When a product is missing, your photo helps add it for everyone.",
-    image: { name: "feature-barcode.jpg", label: "Barcode scan on a packet" },
   },
   {
     icon: CalendarClock,
     title: "Expiry tracking",
     description:
       "Every item carries a live countdown, so you always know what to eat first and what can wait.",
-    image: { name: "feature-expiry.jpg", label: "Fridge shelf with dates" },
   },
   {
     icon: ChefHat,
     title: "Recipes from your pantry",
     description:
       "Detailed, step-by-step recipes built only from ingredients you already own - nothing to buy.",
-    image: { name: "feature-recipes.jpg", label: "Finished home-cooked dish" },
   },
   {
     icon: LineChart,
     title: "Pantry analytics",
     description:
       "See what you waste, what you overbuy and how much money your kitchen saves each month.",
-    image: { name: "feature-analytics.jpg", label: "Pantry insights on phone" },
   },
   {
     icon: Bell,
     title: "Smart notifications",
     description:
       "Gentle push reminders before food turns - tuned exactly to the alerts you actually want.",
-    image: { name: "feature-notifications.jpg", label: "Phone notification on counter" },
   },
 ];
 
