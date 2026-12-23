@@ -28,11 +28,15 @@ export const lookupCatalogProduct = createServerFn({ method: "POST" })
     if (imagePath && /^[0-9a-f-]{36}\/[\w-]+\.[a-z0-9]+$/i.test(imagePath)) {
       try {
         const path = decodeURIComponent(imagePath);
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const { data: signed, error: signError } = await supabaseAdmin.storage
-          .from("pantry-images")
-          .createSignedUrl(path, 60 * 60 * 24 * 365);
-        if (!signError) imageUrl = signed?.signedUrl ?? null;
+        if (!path.startsWith(`${context.userId}/`)) {
+          imageUrl = null;
+        } else {
+          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+          const { data: signed, error: signError } = await supabaseAdmin.storage
+            .from("pantry-images")
+            .createSignedUrl(path, 60 * 60 * 24 * 365);
+          if (!signError) imageUrl = signed?.signedUrl ?? null;
+        }
       } catch {
         imageUrl = null;
       }
