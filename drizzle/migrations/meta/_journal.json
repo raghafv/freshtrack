@@ -22,6 +22,13 @@
       "when": 1796322052400,
       "tag": "0002_add_opt_in_expiry_email_setting",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798058334344,
+      "tag": "0003_tighten_selected_data_access_rules",
+      "breakpoints": true
     }
   ]
 }

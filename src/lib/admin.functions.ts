@@ -503,6 +503,7 @@ export const getAdminSupportTickets = createServerFn({ method: "GET" })
     const { data, error } = await supabaseAdmin
       .from("support_tickets")
       .select("id, user_id, user_email, category, message, status, admin_reply, replied_at, created_at, image_urls")
+      .neq("status", "deleted_by_admin")
       .order("created_at", { ascending: false })
       .limit(200);
     if (error) throw new Error("Could not load support tickets.");
@@ -696,6 +697,17 @@ export const approvePendingProduct = createServerFn({ method: "POST" })
       .maybeSingle();
     if (error) throw error;
     if (!row) throw new Error("Submission not found");
+    if (row.status !== "pending") throw new Error("Only pending submissions can be approved.");
+
+    const { data: claimed, error: claimError } = await supabaseAdmin
+      .from("pending_products")
+      .update({ status: "approved", reviewed_by: context.userId, reviewed_at: new Date().toISOString() })
+      .eq("id", row.id)
+      .eq("status", "pending")
+      .select("id")
+      .maybeSingle();
+    if (claimError) throw claimError;
+    if (!claimed) throw new Error("Only pending submissions can be approved.");
 
     const name = (data.name ?? row.name).trim();
     const size = (data.quantity ?? row.quantity)?.trim() || null;
@@ -727,33 +739,38 @@ export const approvePendingProduct = createServerFn({ method: "POST" })
       .eq("barcode", row.barcode)
       .maybeSingle();
 
-    if (existing) {
-      const { error: upErr } = await supabaseAdmin
-        .from("products")
-        .update({ name, brand, category, size, storage, shelf_life_days: shelf })
-        .eq("barcode", row.barcode);
-      if (upErr) throw upErr;
-    } else {
-      const { error: insErr } = await supabaseAdmin.from("products").insert({
-        barcode: row.barcode,
-        name,
-        brand,
-        category,
-        size,
-        image_url: catalogImageUrl,
-        storage,
-        shelf_life_days: shelf,
-        source: "Community",
-        created_by: row.submitted_by,
-      });
-      if (insErr) throw insErr;
+    try {
+      if (existing) {
+        const { error: upErr } = await supabaseAdmin
+          .from("products")
+          .update({ name, brand, category, size, storage, shelf_life_days: shelf })
+          .eq("barcode", row.barcode);
+        if (upErr) throw upErr;
+      } else {
+        const { error: insErr } = await supabaseAdmin.from("products").insert({
+          barcode: row.barcode,
+          name,
+          brand,
+          category,
+          size,
+          image_url: catalogImageUrl,
+          storage,
+          shelf_life_days: shelf,
+          source: "Community",
+          created_by: row.submitted_by,
+        });
+        if (insErr) throw insErr;
+      }
+    } catch (error) {
+      const { error: resetError } = await supabaseAdmin
+        .from("pending_products")
+        .update({ status: "pending", reviewed_by: null, reviewed_at: null })
+        .eq("id", row.id)
+        .eq("status", "approved")
+        .eq("reviewed_by", context.userId);
+      if (resetError) console.error("Could not restore a failed product approval", resetError);
+      throw error;
     }
-
-    const { error: stErr } = await supabaseAdmin
-      .from("pending_products")
-      .update({ status: "approved", reviewed_by: context.userId, reviewed_at: new Date().toISOString() })
-      .eq("id", row.id);
-    if (stErr) throw stErr;
 
     return { ok: true, barcode: row.barcode };
   });
@@ -767,19 +784,14 @@ export const rejectPendingProduct = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: row, error: readError } = await supabaseAdmin
       .from("pending_products")
-      .select("id, submitted_by, image_url, back_image_url")
+      .select("id, submitted_by, image_url, back_image_url, status")
       .eq("id", data.id)
       .maybeSingle();
     if (readError) throw readError;
     if (!row) throw new Error("Submission not found");
+    if (row.status !== "pending") throw new Error("Only pending submissions can be rejected.");
 
-    const paths = ownedPendingPhotoPaths(row);
-    if (paths.length) {
-      const { error: removeError } = await supabaseAdmin.storage.from("pantry-images").remove(paths);
-      if (removeError) throw removeError;
-    }
-
-    const { error } = await supabaseAdmin
+    const { data: rejected, error } = await supabaseAdmin
       .from("pending_products")
       .update({
         status: "rejected",
@@ -789,8 +801,18 @@ export const rejectPendingProduct = createServerFn({ method: "POST" })
         reviewed_by: context.userId,
         reviewed_at: new Date().toISOString(),
       })
-      .eq("id", data.id);
+      .eq("id", data.id)
+      .eq("status", "pending")
+      .select("id")
+      .maybeSingle();
     if (error) throw error;
+    if (!rejected) throw new Error("Only pending submissions can be rejected.");
+
+    const paths = ownedPendingPhotoPaths(row);
+    if (paths.length) {
+      const { error: removeError } = await supabaseAdmin.storage.from("pantry-images").remove(paths);
+      if (removeError) throw removeError;
+    }
     return { ok: true };
   });
 

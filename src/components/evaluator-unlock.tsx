@@ -8,7 +8,7 @@ import { useEvaluatorAccess } from "@/lib/evaluator";
 
 /** Small passcode box that requests evaluator access from the server. */
 export function EvaluatorUnlock({ onUnlocked }: { onUnlocked?: (modelKey: string) => void }) {
-  const { setModelKey } = useEvaluatorAccess();
+  const { setModelKey, setShowcase, setEvaluatorCode } = useEvaluatorAccess();
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -23,6 +23,8 @@ export function EvaluatorUnlock({ onUnlocked }: { onUnlocked?: (modelKey: string
         return;
       }
       setModelKey(res.modelKey);
+      setShowcase(res.showcase);
+      setEvaluatorCode(code.trim());
       toast.success("Evaluator features unlocked.");
       setCode("");
       onUnlocked?.(res.modelKey);

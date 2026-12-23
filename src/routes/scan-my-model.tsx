@@ -5,17 +5,17 @@ export const Route = createFileRoute("/scan-my-model")({
   component: ScanWithModel,
   head: () => ({
     meta: [
-      { title: "FreshTrack Produce Freshness Model | CBSE Class 12 Capstone" },
+      { title: "FreshTrack Protected Preview" },
       {
         name: "description",
         content:
-          "Explore our custom-trained produce freshness classifier, built by our team for a CBSE Class 12 FreshTrack capstone project, with training curves and a 28-class confusion matrix.",
+          "A protected FreshTrack preview page for authorized evaluators.",
       },
-      { property: "og:title", content: "FreshTrack Produce Freshness Model | CBSE Class 12 Capstone" },
+      { property: "og:title", content: "FreshTrack Protected Preview" },
       {
         property: "og:description",
         content:
-          "A CBSE Class 12 team capstone showcase: try our browser-based produce freshness model and explore its training and evaluation charts.",
+          "A protected FreshTrack preview page for authorized evaluators.",
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: "https://fresh-track.in/scan-my-model" },

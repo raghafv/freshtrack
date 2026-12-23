@@ -27,10 +27,14 @@ async function notify(title: string, body: string, type = "info") {
 
 function extractPantryStoragePath(urlOrPath: string | null | undefined): string | null {
   if (!urlOrPath) return null;
-  if (!urlOrPath.startsWith("http")) return urlOrPath;
+  if (!/^https?:\/\//i.test(urlOrPath)) return PANTRY_PATH_RE.test(urlOrPath) ? urlOrPath : null;
   const match = urlOrPath.match(/pantry-images\/([^?#]+)/);
   if (match && match[1]) {
-    return decodeURIComponent(match[1]);
+    try {
+      return decodeURIComponent(match[1]);
+    } catch {
+      return null;
+    }
   }
   return null;
 }
@@ -80,14 +84,42 @@ export type NewPantryItem = {
   price?: number | null;
 };
 
+const PANTRY_PATH_RE = /^[0-9a-f-]{36}\/[\w-]+\.[a-z0-9]+$/i;
+
+function isPantryStorageReference(ref: string | null | undefined) {
+  return Boolean(ref && (PANTRY_PATH_RE.test(ref) || /(?:^|\/)pantry-images\//i.test(ref)));
+}
+
+function pantryImagePathFor(ref: string | null | undefined, userId: string | null | undefined) {
+  if (!ref || !userId) return null;
+  const path = extractPantryStoragePath(ref);
+  if (!path || !PANTRY_PATH_RE.test(path) || !path.startsWith(`${userId}/`)) return null;
+  return path;
+}
+
+/** Keep private pantry references as owned storage paths, never reusable signed links. */
+export function pantryImageReferenceForOwner(
+  ref: string | null | undefined,
+  userId: string | null | undefined,
+) {
+  if (!ref) return null;
+  const path = pantryImagePathFor(ref, userId);
+  if (path) return path;
+  if (isPantryStorageReference(ref)) return null;
+  return ref;
+}
+
 export function useAddPantryItem() {
   const qc = useQueryClient();
   const { user } = useAuth();
   return useMutation({
     mutationFn: async (item: NewPantryItem) => {
+      const savedItem = item.image_url === undefined
+        ? item
+        : { ...item, image_url: pantryImageReferenceForOwner(item.image_url, user?.id) };
       const { data, error } = await supabase
         .from("pantry_items")
-        .insert({ ...item, user_id: user!.id })
+        .insert({ ...savedItem, user_id: user!.id })
         .select()
         .single();
       if (error) throw error;
@@ -105,10 +137,14 @@ export function useAddPantryItem() {
 
 export function useUpdatePantryItem() {
   const qc = useQueryClient();
+  const { user } = useAuth();
   return useMutation({
     mutationFn: async ({ id, patch }: { id: string; patch: Partial<NewPantryItem> }) => {
+      const savedPatch = patch.image_url === undefined
+        ? patch
+        : { ...patch, image_url: pantryImageReferenceForOwner(patch.image_url, user?.id) };
       let previousImage: string | null = null;
-      if (patch.image_url !== undefined) {
+      if (savedPatch.image_url !== undefined) {
         const { data: existing } = await supabase
           .from("pantry_items")
           .select("image_url")
@@ -118,7 +154,7 @@ export function useUpdatePantryItem() {
       }
       const { data, error } = await supabase
         .from("pantry_items")
-        .update(patch)
+        .update(savedPatch)
         .eq("id", id)
         .select()
         .single();
@@ -126,8 +162,8 @@ export function useUpdatePantryItem() {
       // Remove the replaced photo so any old links to it stop working.
       if (
         previousImage &&
-        previousImage !== patch.image_url &&
-        extractPantryStoragePath(previousImage) !== extractPantryStoragePath(patch.image_url)
+        previousImage !== savedPatch.image_url &&
+        extractPantryStoragePath(previousImage) !== extractPantryStoragePath(savedPatch.image_url)
       ) {
         await purgePantryImages([previousImage]);
       }
@@ -517,7 +553,6 @@ export function useUpdateProfile() {
 
 /** Short lifetime for pantry photo links so replaced/deleted photos stop being viewable quickly. */
 const PANTRY_IMAGE_URL_TTL_SECONDS = 60 * 60;
-const PANTRY_PATH_RE = /^[0-9a-f-]{36}\/[\w-]+\.[a-z0-9]+$/i;
 
 async function uploadToPantryBucket(userId: string, file: File | Blob, ext: string) {
   const safeExt = (ext || "jpg").replace(/[^a-z0-9]/gi, "").slice(0, 5) || "jpg";
@@ -546,19 +581,14 @@ export async function uploadCatalogSubmissionImage(userId: string, file: File | 
   return uploadToPantryBucket(userId, file, ext);
 }
 
-/** True when the value refers to a private pantry photo (path or legacy signed link). */
-function pantryImagePathFor(ref: string | null | undefined): string | null {
-  if (!ref) return null;
-  if (!ref.startsWith("http")) return PANTRY_PATH_RE.test(ref) ? ref : null;
-  return extractPantryStoragePath(ref);
-}
-
 /** Resolve a stored pantry photo reference to a short-lived viewable link. */
 export function usePantryImageUrl(ref: string | null | undefined) {
-  const path = pantryImagePathFor(ref);
+  const { user } = useAuth();
+  const path = pantryImagePathFor(ref, user?.id);
+  const privateReference = isPantryStorageReference(ref);
   const query = useQuery({
-    queryKey: ["pantry-image", path],
-    enabled: !!path,
+    queryKey: ["pantry-image", user?.id, path],
+    enabled: Boolean(user?.id && path),
     staleTime: (PANTRY_IMAGE_URL_TTL_SECONDS - 300) * 1000,
     gcTime: (PANTRY_IMAGE_URL_TTL_SECONDS - 300) * 1000,
     retry: false,
@@ -566,14 +596,11 @@ export function usePantryImageUrl(ref: string | null | undefined) {
       const { data, error } = await supabase.storage
         .from("pantry-images")
         .createSignedUrl(path!, PANTRY_IMAGE_URL_TTL_SECONDS);
-      if (error || !data?.signedUrl) {
-        // Not ours to sign (e.g. a shared catalog photo): keep the original link.
-        return ref?.startsWith("http") ? ref : null;
-      }
+      if (error || !data?.signedUrl) return null;
       return data.signedUrl;
     },
   });
-  if (!path) return { url: ref ?? null, loading: false };
+  if (!path) return { url: privateReference ? null : ref ?? null, loading: false };
   return { url: query.data ?? null, loading: query.isLoading };
 }
 

@@ -34,7 +34,7 @@ export const lookupCatalogProduct = createServerFn({ method: "POST" })
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
           const { data: signed, error: signError } = await supabaseAdmin.storage
             .from("pantry-images")
-            .createSignedUrl(path, 60 * 60 * 24 * 365);
+            .createSignedUrl(path, 60 * 60);
           if (!signError) imageUrl = signed?.signedUrl ?? null;
         }
       } catch {

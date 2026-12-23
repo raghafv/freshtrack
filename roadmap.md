@@ -15,3 +15,6 @@
 - [x] Revoke approved product photo access when a catalog record is deleted.
 - [x] Accept only bounded inline image data for label scanning.
 - [x] Remove reusable support-photo links and revoke existing links on admin removal.
+
+## Selected security follow-up
+- [ ] Revoke any previously issued one-year catalog-photo links, pending approval to rotate affected private image objects.

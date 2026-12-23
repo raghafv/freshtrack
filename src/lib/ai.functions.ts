@@ -17,6 +17,7 @@ import {
   normalizeSuggestions,
   pantrySystemPrompt,
   dataSystemPrompt,
+  pantryDataMessage,
   recipeRequest,
   shoppingRequest,
   type DishIdea,
@@ -157,7 +158,8 @@ export const askAssistant = createServerFn({ method: "POST" })
       .limit(20);
 
     const parsed = await generateAIResponse("assistant", [
-      { role: "system", content: pantrySystemPrompt(ctx) },
+      { role: "system", content: pantrySystemPrompt() },
+      { role: "user", content: pantryDataMessage(ctx) },
       ...historyMessages((history ?? []) as { role: string; content: string }[]),
       { role: "user", content: data.question },
     ]);
@@ -360,7 +362,8 @@ export const suggestRecipes = createServerFn({ method: "POST" })
     let recipes: PantryRecipe[] = [];
     try {
       const parsed = await generateAIResponse("recipes", [
-        { role: "system", content: dataSystemPrompt(ctx) },
+        { role: "system", content: dataSystemPrompt() },
+        { role: "user", content: pantryDataMessage(ctx) },
         { role: "user", content: recipeRequest + focus + (STYLE_HINT[data.style] ?? "") },
       ]);
       recipes = keepGroundedRecipes(
@@ -409,7 +412,8 @@ export const suggestDishIdeas = createServerFn({ method: "POST" })
     if (ctx.items.length === 0) return { ideas: [] };
 
     const parsed = await generateAIResponse("recipe-ideas", [
-      { role: "system", content: dataSystemPrompt(ctx) },
+      { role: "system", content: dataSystemPrompt() },
+      { role: "user", content: pantryDataMessage(ctx) },
       { role: "user", content: ideasRequest + (STYLE_HINT[data.style] ?? "") },
     ], { maxTokens: 800 });
 
@@ -449,7 +453,8 @@ export const getDailyRecipe = createServerFn({ method: "POST" })
     let recipe: PantryRecipe | null = null;
     try {
       const parsed = await generateAIResponse("recipes", [
-        { role: "system", content: dataSystemPrompt(ctx) },
+        { role: "system", content: dataSystemPrompt() },
+        { role: "user", content: pantryDataMessage(ctx) },
         {
           role: "user",
           content:
@@ -491,7 +496,8 @@ export const suggestShoppingList = createServerFn({ method: "POST" })
     const ctx = await loadPantryContext(supabase);
 
     const parsed = await generateAIResponse("shopping", [
-      { role: "system", content: dataSystemPrompt(ctx) },
+      { role: "system", content: dataSystemPrompt() },
+      { role: "user", content: pantryDataMessage(ctx) },
       { role: "user", content: shoppingRequest },
     ]);
 

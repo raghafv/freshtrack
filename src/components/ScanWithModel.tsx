@@ -132,26 +132,20 @@ interface Prediction {
   confidence: number;
 }
 
-/** Friendly display names - the dataset uses "Jujube", but Ber is what people call it. */
-const DISPLAY_NAMES: Record<string, string> = {
-  Jujube: "Ber",
-  Bellpepper: "Bell pepper",
-};
-
 /** Turns "Banana__Rotten" into a name plus a condition flag. */
-function parseLabel(raw: string): { name: string; healthy: boolean } {
+function parseLabel(raw: string, labelAliases: Record<string, string>): { name: string; healthy: boolean } {
   const [namePart, conditionPart] = raw.split("__");
   const rawName = (namePart ?? raw).replace(/_/g, " ").trim();
   const capitalised = rawName.charAt(0).toUpperCase() + rawName.slice(1);
   return {
-    name: DISPLAY_NAMES[capitalised] ?? capitalised,
+    name: labelAliases[capitalised] ?? capitalised,
     healthy: (conditionPart ?? "healthy").toLowerCase() !== "rotten",
   };
 }
 
 export default function ScanWithModel() {
   const { user } = useAuth();
-  const { modelKey, setModelKey } = useEvaluatorAccess();
+  const { modelKey, setModelKey, showcase, setShowcase } = useEvaluatorAccess();
   const navigate = useNavigate();
   const recordScan = useRecordScan();
   const requestEvaluatorModelAccess = useServerFn(evaluatorModelAccess);
@@ -167,7 +161,7 @@ export default function ScanWithModel() {
   const [evaluator, setEvaluator] = useState<boolean | null>(null);
   useEffect(() => {
     let active = true;
-    if (modelKey) {
+    if (modelKey && showcase) {
       setEvaluator(true);
       return () => {
         active = false;
@@ -189,6 +183,7 @@ export default function ScanWithModel() {
           return;
         }
         setModelKey(access.modelKey);
+        setShowcase(access.showcase);
         setEvaluator(true);
       })
       .catch(() => {
@@ -200,7 +195,7 @@ export default function ScanWithModel() {
     return () => {
       active = false;
     };
-  }, [modelKey, requestEvaluatorModelAccess, setModelKey, user?.email]);
+  }, [modelKey, requestEvaluatorModelAccess, setModelKey, setShowcase, showcase, user?.email]);
 
   useEffect(() => {
     if (warmedUp.current || evaluator !== true || !modelKey) return;
@@ -224,14 +219,14 @@ export default function ScanWithModel() {
     );
   }
 
-  if (evaluator === false || modelKey === null) {
+  if (evaluator === false) {
     return (
       <PageContainer>
         <div className="mx-auto w-full max-w-md py-20">
           <div className="surface-card p-6 text-center">
             <h1 className="text-lg font-semibold">Locked</h1>
             <p className="mt-2 mb-4 text-sm text-muted-foreground">
-              This capstone page is for evaluators only. Enter your evaluator code to continue.
+              This page is for evaluators only. Enter your evaluator code to continue.
             </p>
             <EvaluatorUnlock
               onUnlocked={(key) => {
@@ -245,11 +240,22 @@ export default function ScanWithModel() {
     );
   }
 
+  if (!modelKey || !showcase) {
+    return (
+      <PageContainer>
+        <div className="mx-auto w-full max-w-3xl py-24 text-center text-sm text-muted-foreground">
+          Loading evaluator details…
+        </div>
+      </PageContainer>
+    );
+  }
+
   const authorizedModelKey = modelKey;
+  const content = showcase;
 
 
   async function handleCapture(blob: Blob) {
-    if (!modelKey) {
+    if (!modelKey || !showcase) {
       toast.error("Unlock evaluator access before using the model.");
       return;
     }
@@ -287,7 +293,7 @@ export default function ScanWithModel() {
         }
       }
 
-      const { name, healthy } = parseLabel(classNames[bestIdx] ?? "Unknown");
+      const { name, healthy } = parseLabel(classNames[bestIdx] ?? "Unknown", showcase.labelAliases);
       lastBlob.current = blob;
       setResult({ name, healthy, confidence: bestScore });
     } catch (err) {
@@ -354,36 +360,32 @@ export default function ScanWithModel() {
             </Button>
           </div>
           <div className="pl-1">
-            <h1 className="max-w-2xl text-3xl font-bold leading-tight sm:text-4xl">
-              Our produce freshness model
-            </h1>
-            <p className="mt-3 max-w-2xl text-base leading-7 text-muted-foreground">
-              We built and trained this computer-vision model as part of our FreshTrack CBSE Class
-              12 capstone project. It looks at a produce photo and predicts both the item and
-              whether it appears healthy or rotten. Try it below, then explore our training and
-              evaluation results.
-            </p>
+            <h1 className="max-w-2xl text-3xl font-bold leading-tight sm:text-4xl">{content.title}</h1>
+            <p className="mt-3 max-w-2xl text-base leading-7 text-muted-foreground">{content.intro}</p>
           </div>
           <div className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-4">
-            <button
-              type="button"
-              onClick={() => setShowProduce((v) => !v)}
-              aria-expanded={showProduce}
-              className="press text-left"
-            >
-              <ProjectStat
-                icon={ScanLine}
-                value="14"
-                label={showProduce ? "produce types · tap to hide" : "produce types · tap to see"}
-              />
-            </button>
-            <ProjectStat icon={Layers3} value="28" label="item + condition classes" />
-            <ProjectStat icon={Cpu} value="160 × 160" label="RGB image input" />
-            <ProjectStat icon={ShieldCheck} value="In browser" label="model prediction" />
+            {content.stats.map((stat) => {
+              const Icon = STAT_ICONS[stat.icon];
+              const label = stat.icon === "produce"
+                ? (showProduce ? stat.expandedLabel : stat.collapsedLabel) ?? stat.label
+                : stat.label;
+              const card = <ProjectStat icon={Icon} value={stat.value} label={label} />;
+              return stat.icon === "produce" ? (
+                <button
+                  key={stat.icon}
+                  type="button"
+                  onClick={() => setShowProduce((value) => !value)}
+                  aria-expanded={showProduce}
+                  className="press text-left"
+                >
+                  {card}
+                </button>
+              ) : <div key={stat.icon}>{card}</div>;
+            })}
           </div>
           {showProduce && (
             <div className="mt-3">
-              <ProduceExplorer />
+              <ProduceExplorer produceTypes={content.produceTypes} />
             </div>
           )}
         </header>
@@ -391,17 +393,17 @@ export default function ScanWithModel() {
         <section aria-labelledby="try-model-heading" className="flex flex-col gap-4">
           <SectionHeading
             icon={ScanLine}
-            eyebrow="LIVE DEMO"
-            title="Try our model"
-            description="Capture a photo or choose one from your device. The model compares it with its 28 learned labels."
+            eyebrow={content.tryModel.eyebrow}
+            title={content.tryModel.title}
+            description={content.tryModel.description}
           />
           <div className="surface-card flex flex-col gap-4 p-4 sm:p-5">
             <ScanCamera
               mode="photo"
               busy={busy}
-              busyLabel="Running our trained model…"
-              hint="Frame one fruit or vegetable clearly, then capture."
-              captureLabel="Capture item"
+              busyLabel={content.tryModel.busyLabel}
+              hint={content.tryModel.hint}
+              captureLabel={content.tryModel.captureLabel}
               onCapture={handleCapture}
               onPickFile={handleCapture}
             />
@@ -409,11 +411,11 @@ export default function ScanWithModel() {
             {result && (
               <div className="border-t border-border pt-4">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Model prediction
+                  {content.prediction.label}
                 </p>
                 <p className="mt-1 text-xl font-semibold capitalize">{result.name}</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Looks {result.healthy ? "healthy" : "rotten"} · Model score: {" "}
+                  Looks {result.healthy ? content.prediction.healthy : content.prediction.rotten} · Model score:{" "}
                   {(result.confidence * 100).toFixed(1)}%
                 </p>
                 <div className="mt-4 flex flex-wrap gap-2">
@@ -427,8 +429,7 @@ export default function ScanWithModel() {
                   </Button>
                 </div>
                 <p className="mt-3 text-xs leading-5 text-muted-foreground">
-                  This score is the model’s confidence for its top label, not a guarantee of food
-                  safety. You can review and edit the item before saving it.
+                  {content.prediction.disclaimer}
                 </p>
               </div>
             )}
@@ -438,26 +439,15 @@ export default function ScanWithModel() {
         <section aria-labelledby="classes-heading" className="flex flex-col gap-4">
           <SectionHeading
             icon={Leaf}
-            eyebrow="THE DATASET"
-            title="What the model knows"
-            description="Every produce was trained in two conditions, healthy and rotten. Tap a produce to see its classes."
+            eyebrow={content.dataset.eyebrow}
+            title={content.dataset.title}
+            description={content.dataset.description}
           />
-          <ProduceExplorer />
+          <ProduceExplorer produceTypes={content.produceTypes} />
           <div className="surface-card p-4 text-[12.5px] leading-6 text-muted-foreground">
-            <p className="mb-2 font-semibold text-foreground">Dataset notes</p>
+            <p className="mb-2 font-semibold text-foreground">{content.dataset.notesTitle}</p>
             <ul className="list-disc space-y-1.5 pl-4">
-              <li>
-                Bell pepper was trained on green capsicum (Shimla mirch). Red or yellow peppers share
-                the same shape, so the model may be less confident on them.
-              </li>
-              <li>
-                Mango and orange overlap: similar colour and cut texture means the model sometimes
-                mixes the two when the photo is close up.
-              </li>
-              <li>
-                Ber is labelled "Jujube" in the dataset files and in the training charts below; the
-                app always displays it as Ber, the name used across India.
-              </li>
+              {content.dataset.notes.map((note) => <li key={note}>{note}</li>)}
             </ul>
           </div>
         </section>
@@ -465,122 +455,71 @@ export default function ScanWithModel() {
         <section aria-labelledby="how-it-works-heading" className="flex flex-col gap-4">
           <SectionHeading
             icon={Cpu}
-            eyebrow="HOW IT WORKS"
-            title="From photo to prediction"
-            description="A compact image-classification pipeline designed to run inside the FreshTrack web app."
+            eyebrow={content.pipeline.eyebrow}
+            title={content.pipeline.title}
+            description={content.pipeline.description}
           />
           <ol className="grid gap-3 sm:grid-cols-3">
-            <ProcessStep
-              number="01"
-              title="Prepare the photo"
-              text="The captured image is resized to 160 × 160 pixels and represented as three RGB color channels."
-            />
-            <ProcessStep
-              number="02"
-              title="Normalize pixels"
-              text="Pixel values are scaled from 0–255 to approximately −1 to +1, matching the model’s expected input."
-            />
-            <ProcessStep
-              number="03"
-              title="Choose a class"
-              text="The model scores 28 labels: 14 produce types, each with Healthy and Rotten conditions. The highest score is shown."
-            />
+            {content.pipeline.steps.map((step, index) => (
+              <ProcessStep
+                key={step.title}
+                number={String(index + 1).padStart(2, "0")}
+                title={step.title}
+                text={step.text}
+              />
+            ))}
           </ol>
-          <p className="text-sm leading-6 text-muted-foreground">
-            TensorFlow.js loads the trained model in the browser and performs the prediction there.
-            If you choose to add the result to your pantry, FreshTrack continues through its normal
-            item-saving flow; saving the photo may upload it with that pantry item.
-          </p>
+          <p className="text-sm leading-6 text-muted-foreground">{content.pipeline.note}</p>
         </section>
 
         <section aria-labelledby="training-results-heading" className="flex flex-col gap-4">
           <SectionHeading
             icon={ChartNoAxesCombined}
-            eyebrow="TRAINING RESULTS"
-            title="How learning progressed"
-            description="These curves plot training and validation accuracy and loss over 13 epochs. The dashed marker identifies where fine-tuning begins."
+            eyebrow={content.training.eyebrow}
+            title={content.training.title}
+            description={content.training.description}
           />
           <ChartFigure
-            assetPath="accuracy_curve.png"
+            assetPath={content.training.chart.assetPath}
             modelKey={authorizedModelKey}
-            alt="Training chart showing accuracy and loss across epochs 0 to 12, with a dashed line marking the start of fine-tuning at epoch 7."
-            caption="Accuracy and loss during training"
-            linkLabel="Open accuracy and loss chart"
+            alt={content.training.chart.alt}
+            caption={content.training.chart.caption}
+            linkLabel={content.training.chart.linkLabel}
           />
           <div className="grid gap-4 sm:grid-cols-2">
-            <ExplainBlock title="Accuracy: how often the class was right">
-              <p>
-                Accuracy is the share of examples assigned the correct label. The validation line
-                rises to roughly 95% and stays near that level, while training accuracy improves
-                overall. A validation score is useful as a check on examples not used for the
-                training updates, but it does not promise the same result for every real-world
-                photo.
-              </p>
-            </ExplainBlock>
-            <ExplainBlock title="Loss: how wrong the predictions were">
-              <p>
-                Loss penalizes incorrect predictions, with larger penalties for more confident
-                mistakes. Lower is generally better. The validation loss trends down across the
-                run. Around epoch 8, the training curves visibly jump after fine-tuning begins,
-                then recover; that instability is worth noting rather than hiding.
-              </p>
-            </ExplainBlock>
+            {content.training.explanations.map((item) => <ExplainBlock key={item.title} title={item.title} text={item.text} />)}
           </div>
-          <p className="text-xs leading-5 text-muted-foreground">
-            Read the validation curves alongside accuracy: a good-looking training score alone can
-            hide weak generalization. These plots describe this training run, not a food-safety
-            test or a guarantee of performance in every lighting, angle, variety, or stage of
-            spoilage.
-          </p>
+          <p className="text-xs leading-5 text-muted-foreground">{content.training.note}</p>
         </section>
 
         <section aria-labelledby="confusion-heading" className="flex flex-col gap-4">
           <SectionHeading
             icon={ChartNoAxesCombined}
-            eyebrow="CLASS-BY-CLASS CHECK"
-            title="Where the model gets confused"
-            description="The confusion matrix breaks results out across all 28 item-and-condition labels."
+            eyebrow={content.confusion.eyebrow}
+            title={content.confusion.title}
+            description={content.confusion.description}
           />
           <ChartFigure
-            assetPath="confusion_matrix.png"
+            assetPath={content.confusion.chart.assetPath}
             modelKey={authorizedModelKey}
-            alt="A 28 by 28 confusion matrix for fourteen produce types, each split into Healthy and Rotten classes. Most counts appear along the main diagonal, with some off-diagonal errors."
-            caption="Confusion matrix · 28 produce-condition classes"
-            linkLabel="Open full-size confusion matrix"
+            alt={content.confusion.chart.alt}
+            caption={content.confusion.chart.caption}
+            linkLabel={content.confusion.chart.linkLabel}
           />
           <div className="grid gap-4 sm:grid-cols-2">
-            <ExplainBlock title="How to read it">
-              <p>
-                Each row is the actual label and each column is the model’s predicted label. Counts
-                on the main diagonal are correct classifications. Counts away from the diagonal
-                show which labels were mixed up, for example, a healthy item predicted as rotten.
-              </p>
-            </ExplainBlock>
-            <ExplainBlock title="What to look for">
-              <p>
-                The matrix is strongly concentrated along its diagonal, while the remaining cells
-                reveal specific mistakes to investigate. Row totals differ, so raw counts should
-                not be compared as if every class had the same number of examples; a normalized
-                matrix would make per-class rates easier to compare.
-              </p>
-            </ExplainBlock>
+            {content.confusion.explanations.map((item) => <ExplainBlock key={item.title} title={item.title} text={item.text} />)}
           </div>
-          <p className="text-xs leading-5 text-muted-foreground">
-            This chart does not identify the cause of a mistake. Similar colors, bruising, lighting,
-            background, and class imbalance are possible factors to investigate with more
-            examples, not conclusions proved by this matrix alone. In the charts, the ber fruit
-            appears under its dataset label "Jujube"; FreshTrack displays that class as Ber.
-          </p>
+          <p className="text-xs leading-5 text-muted-foreground">{content.confusion.note}</p>
         </section>
 
         <footer className="border-t border-border pt-5 text-sm leading-6 text-muted-foreground">
-          <p className="font-semibold text-foreground">A CBSE Class 12 team project</p>
-          <p className="mt-1">
-            We developed this custom-trained image classifier as a team for our FreshTrack CBSE
-            Class 12 capstone project. It is an educational prototype, not a substitute for checking
-            produce yourself or following food safety guidance.
-          </p>
-          <ProtectedDocumentLink modelKey={authorizedModelKey} />
+          <p className="font-semibold text-foreground">{content.footer.title}</p>
+          <p className="mt-1">{content.footer.text}</p>
+          <ProtectedDocumentLink
+            modelKey={authorizedModelKey}
+            assetPath={content.footer.documentAsset}
+            label={content.footer.documentLabel}
+          />
         </footer>
       </div>
 
@@ -719,8 +658,8 @@ function useProtectedAssetUrl(path: string, modelKey: string, contentType: strin
   return url;
 }
 
-function ProtectedDocumentLink({ modelKey }: { modelKey: string }) {
-  const src = useProtectedAssetUrl("FreshTrack_Technical_Explainer.pdf", modelKey, "application/pdf");
+function ProtectedDocumentLink({ modelKey, assetPath, label }: { modelKey: string; assetPath: string; label: string }) {
+  const src = useProtectedAssetUrl(assetPath, modelKey, "application/pdf");
   if (!src) return null;
   return (
     <a
@@ -729,33 +668,30 @@ function ProtectedDocumentLink({ modelKey }: { modelKey: string }) {
       rel="noreferrer"
       className="mt-3 inline-flex items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline"
     >
-      Read the full technical explainer (PDF)
+      {label}
       <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
     </a>
   );
 }
 
-function ExplainBlock({ children, title }: { children: React.ReactNode; title: string }) {
+function ExplainBlock({ text, title }: { text: string; title: string }) {
   return (
     <div className="border-t border-border pt-3">
       <h3 className="text-sm font-semibold">{title}</h3>
-      <div className="mt-1 text-sm leading-6 text-muted-foreground">{children}</div>
+      <p className="mt-1 text-sm leading-6 text-muted-foreground">{text}</p>
     </div>
   );
 }
 
-const PRODUCE_LIST = [
-  "Apple", "Banana", "Bell pepper", "Carrot", "Cucumber", "Grape", "Guava",
-  "Ber", "Mango", "Orange", "Pomegranate", "Potato", "Strawberry", "Tomato",
-];
-
 /** Tap a produce to see the two classes the model learned for it. */
-function ProduceExplorer() {
+const STAT_ICONS = { produce: ScanLine, classes: Layers3, input: Cpu, prediction: ShieldCheck } as const;
+
+function ProduceExplorer({ produceTypes }: { produceTypes: string[] }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="surface-card p-4">
       <div className="flex flex-wrap gap-2">
-        {PRODUCE_LIST.map((p) => (
+        {produceTypes.map((p) => (
           <button
             key={p}
             type="button"
