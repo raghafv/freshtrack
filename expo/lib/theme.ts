@@ -13,38 +13,42 @@ export const hairline = StyleSheet.hairlineWidth;
 // Hex mirror of the RGB channels in global.css — change a token in both places.
 export const palette = {
   light: {
-    background: "#f2f2f7",
-    foreground: "#000000",
+    background: "#f2f4f3",
+    foreground: "#0a0908",
     card: "#ffffff",
-    cardForeground: "#000000",
-    primary: "#0040dd",
+    cardForeground: "#0a0908",
+    primary: "#49111c",
     primaryForeground: "#ffffff",
-    secondary: "#e5e5ea",
-    secondaryForeground: "#000000",
-    muted: "#e5e5ea",
-    mutedForeground: "#5c5c61",
-    destructive: "#d70015",
+    secondary: "#e4e0d9",
+    secondaryForeground: "#0a0908",
+    muted: "#e8e5e0",
+    mutedForeground: "#5e503f",
+    destructive: "#b00020",
     destructiveForeground: "#ffffff",
-    border: "#e7e7e8",
-    input: "#e5e5ea",
+    border: "#ddd7cf",
+    input: "#e8e5e0",
   },
+  // Light only: dark repeats light.
   dark: {
-    background: "#000000",
-    foreground: "#ffffff",
-    card: "#1c1c1e",
-    cardForeground: "#ffffff",
-    primary: "#409cff",
-    primaryForeground: "#000000",
-    secondary: "#2c2c2e",
-    secondaryForeground: "#ffffff",
-    muted: "#2c2c2e",
-    mutedForeground: "#98989d",
-    destructive: "#ff453a",
-    destructiveForeground: "#000000",
-    border: "#38383a",
-    input: "#2c2c2e",
+    background: "#f2f4f3",
+    foreground: "#0a0908",
+    card: "#ffffff",
+    cardForeground: "#0a0908",
+    primary: "#49111c",
+    primaryForeground: "#ffffff",
+    secondary: "#e4e0d9",
+    secondaryForeground: "#0a0908",
+    muted: "#e8e5e0",
+    mutedForeground: "#5e503f",
+    destructive: "#b00020",
+    destructiveForeground: "#ffffff",
+    border: "#ddd7cf",
+    input: "#e8e5e0",
   },
 } as const;
+
+// Warm tan accent for quiet highlights.
+export const tan = "#a9927d";
 
 export type ColorScheme = keyof typeof palette;
 export type ThemeColors = (typeof palette)[ColorScheme];

@@ -28,6 +28,13 @@ import { Route as ShellScannerRouteImport } from './routes/_shell.scanner'
 import { Route as ShellSettingsRouteImport } from './routes/_shell.settings'
 import { Route as ShellShoppingRouteImport } from './routes/_shell.shopping'
 import { Route as ShellAdminUserUserIdRouteImport } from './routes/_shell.admin-user.$userId'
+import { Route as ApiPublicAccountRouteImport } from './routes/api/public/account'
+import { Route as ApiPublicPantryRouteImport } from './routes/api/public/pantry'
+import { Route as ApiPublicRecipesRouteImport } from './routes/api/public/recipes'
+import { Route as ApiPublicShoppingRouteImport } from './routes/api/public/shopping'
+import { Route as ApiPublicVersionRouteImport } from './routes/api/public/version'
+import { Route as ApiPublicPantryIdRouteImport } from './routes/api/public/pantry.$id'
+import { Route as ApiPublicShoppingIdRouteImport } from './routes/api/public/shopping.$id'
 import { Route as LovableEmailAuthPreviewRouteImport } from './routes/lovable/email/auth/preview'
 import { Route as LovableEmailAuthWebhookRouteImport } from './routes/lovable/email/auth/webhook'
 import { Route as LovableEmailTransactionalPreviewRouteImport } from './routes/lovable/email/transactional/preview'
@@ -126,6 +133,41 @@ const ShellAdminUserUserIdRoute = ShellAdminUserUserIdRouteImport.update({
   path: '/admin-user/$userId',
   getParentRoute: () => ShellRoute,
 } as any)
+const ApiPublicAccountRoute = ApiPublicAccountRouteImport.update({
+  id: '/api/public/account',
+  path: '/api/public/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicPantryRoute = ApiPublicPantryRouteImport.update({
+  id: '/api/public/pantry',
+  path: '/api/public/pantry',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicRecipesRoute = ApiPublicRecipesRouteImport.update({
+  id: '/api/public/recipes',
+  path: '/api/public/recipes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicShoppingRoute = ApiPublicShoppingRouteImport.update({
+  id: '/api/public/shopping',
+  path: '/api/public/shopping',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicVersionRoute = ApiPublicVersionRouteImport.update({
+  id: '/api/public/version',
+  path: '/api/public/version',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicPantryIdRoute = ApiPublicPantryIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ApiPublicPantryRoute,
+} as any)
+const ApiPublicShoppingIdRoute = ApiPublicShoppingIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ApiPublicShoppingRoute,
+} as any)
 const LovableEmailAuthPreviewRoute = LovableEmailAuthPreviewRouteImport.update({
   id: '/lovable/email/auth/preview',
   path: '/lovable/email/auth/preview',
@@ -162,6 +204,13 @@ export interface FileRoutesByFullPath {
   '/settings': typeof ShellSettingsRoute
   '/shopping': typeof ShellShoppingRoute
   '/admin-user/$userId': typeof ShellAdminUserUserIdRoute
+  '/api/public/account': typeof ApiPublicAccountRoute
+  '/api/public/pantry': typeof ApiPublicPantryRouteWithChildren
+  '/api/public/recipes': typeof ApiPublicRecipesRoute
+  '/api/public/shopping': typeof ApiPublicShoppingRouteWithChildren
+  '/api/public/version': typeof ApiPublicVersionRoute
+  '/api/public/pantry/$id': typeof ApiPublicPantryIdRoute
+  '/api/public/shopping/$id': typeof ApiPublicShoppingIdRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
   '/lovable/email/transactional/preview': typeof LovableEmailTransactionalPreviewRoute
@@ -185,6 +234,13 @@ export interface FileRoutesByTo {
   '/settings': typeof ShellSettingsRoute
   '/shopping': typeof ShellShoppingRoute
   '/admin-user/$userId': typeof ShellAdminUserUserIdRoute
+  '/api/public/account': typeof ApiPublicAccountRoute
+  '/api/public/pantry': typeof ApiPublicPantryRouteWithChildren
+  '/api/public/recipes': typeof ApiPublicRecipesRoute
+  '/api/public/shopping': typeof ApiPublicShoppingRouteWithChildren
+  '/api/public/version': typeof ApiPublicVersionRoute
+  '/api/public/pantry/$id': typeof ApiPublicPantryIdRoute
+  '/api/public/shopping/$id': typeof ApiPublicShoppingIdRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
   '/lovable/email/transactional/preview': typeof LovableEmailTransactionalPreviewRoute
@@ -210,6 +266,13 @@ export interface FileRoutesById {
   '/_shell/settings': typeof ShellSettingsRoute
   '/_shell/shopping': typeof ShellShoppingRoute
   '/_shell/admin-user/$userId': typeof ShellAdminUserUserIdRoute
+  '/api/public/account': typeof ApiPublicAccountRoute
+  '/api/public/pantry': typeof ApiPublicPantryRouteWithChildren
+  '/api/public/recipes': typeof ApiPublicRecipesRoute
+  '/api/public/shopping': typeof ApiPublicShoppingRouteWithChildren
+  '/api/public/version': typeof ApiPublicVersionRoute
+  '/api/public/pantry/$id': typeof ApiPublicPantryIdRoute
+  '/api/public/shopping/$id': typeof ApiPublicShoppingIdRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
   '/lovable/email/transactional/preview': typeof LovableEmailTransactionalPreviewRoute
@@ -235,6 +298,13 @@ export interface FileRouteTypes {
     | '/settings'
     | '/shopping'
     | '/admin-user/$userId'
+    | '/api/public/account'
+    | '/api/public/pantry'
+    | '/api/public/recipes'
+    | '/api/public/shopping'
+    | '/api/public/version'
+    | '/api/public/pantry/$id'
+    | '/api/public/shopping/$id'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
     | '/lovable/email/transactional/preview'
@@ -258,6 +328,13 @@ export interface FileRouteTypes {
     | '/settings'
     | '/shopping'
     | '/admin-user/$userId'
+    | '/api/public/account'
+    | '/api/public/pantry'
+    | '/api/public/recipes'
+    | '/api/public/shopping'
+    | '/api/public/version'
+    | '/api/public/pantry/$id'
+    | '/api/public/shopping/$id'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
     | '/lovable/email/transactional/preview'
@@ -282,6 +359,13 @@ export interface FileRouteTypes {
     | '/_shell/settings'
     | '/_shell/shopping'
     | '/_shell/admin-user/$userId'
+    | '/api/public/account'
+    | '/api/public/pantry'
+    | '/api/public/recipes'
+    | '/api/public/shopping'
+    | '/api/public/version'
+    | '/api/public/pantry/$id'
+    | '/api/public/shopping/$id'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
     | '/lovable/email/transactional/preview'
@@ -293,6 +377,11 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   ScanMyModelRoute: typeof ScanMyModelRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  ApiPublicAccountRoute: typeof ApiPublicAccountRoute
+  ApiPublicPantryRoute: typeof ApiPublicPantryRouteWithChildren
+  ApiPublicRecipesRoute: typeof ApiPublicRecipesRoute
+  ApiPublicShoppingRoute: typeof ApiPublicShoppingRouteWithChildren
+  ApiPublicVersionRoute: typeof ApiPublicVersionRoute
   LovableEmailAuthPreviewRoute: typeof LovableEmailAuthPreviewRoute
   LovableEmailAuthWebhookRoute: typeof LovableEmailAuthWebhookRoute
   LovableEmailTransactionalPreviewRoute: typeof LovableEmailTransactionalPreviewRoute
@@ -433,6 +522,55 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellAdminUserUserIdRouteImport
       parentRoute: typeof ShellRoute
     }
+    '/api/public/account': {
+      id: '/api/public/account'
+      path: '/api/public/account'
+      fullPath: '/api/public/account'
+      preLoaderRoute: typeof ApiPublicAccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/pantry': {
+      id: '/api/public/pantry'
+      path: '/api/public/pantry'
+      fullPath: '/api/public/pantry'
+      preLoaderRoute: typeof ApiPublicPantryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/recipes': {
+      id: '/api/public/recipes'
+      path: '/api/public/recipes'
+      fullPath: '/api/public/recipes'
+      preLoaderRoute: typeof ApiPublicRecipesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/shopping': {
+      id: '/api/public/shopping'
+      path: '/api/public/shopping'
+      fullPath: '/api/public/shopping'
+      preLoaderRoute: typeof ApiPublicShoppingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/version': {
+      id: '/api/public/version'
+      path: '/api/public/version'
+      fullPath: '/api/public/version'
+      preLoaderRoute: typeof ApiPublicVersionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/pantry/$id': {
+      id: '/api/public/pantry/$id'
+      path: '/$id'
+      fullPath: '/api/public/pantry/$id'
+      preLoaderRoute: typeof ApiPublicPantryIdRouteImport
+      parentRoute: typeof ApiPublicPantryRoute
+    }
+    '/api/public/shopping/$id': {
+      id: '/api/public/shopping/$id'
+      path: '/$id'
+      fullPath: '/api/public/shopping/$id'
+      preLoaderRoute: typeof ApiPublicShoppingIdRouteImport
+      parentRoute: typeof ApiPublicShoppingRoute
+    }
     '/lovable/email/auth/preview': {
       id: '/lovable/email/auth/preview'
       path: '/lovable/email/auth/preview'
@@ -493,12 +631,40 @@ const ShellRouteChildren: ShellRouteChildren = {
 
 const ShellRouteWithChildren = ShellRoute._addFileChildren(ShellRouteChildren)
 
+interface ApiPublicPantryRouteChildren {
+  ApiPublicPantryIdRoute: typeof ApiPublicPantryIdRoute
+}
+
+const ApiPublicPantryRouteChildren: ApiPublicPantryRouteChildren = {
+  ApiPublicPantryIdRoute: ApiPublicPantryIdRoute,
+}
+
+const ApiPublicPantryRouteWithChildren = ApiPublicPantryRoute._addFileChildren(
+  ApiPublicPantryRouteChildren,
+)
+
+interface ApiPublicShoppingRouteChildren {
+  ApiPublicShoppingIdRoute: typeof ApiPublicShoppingIdRoute
+}
+
+const ApiPublicShoppingRouteChildren: ApiPublicShoppingRouteChildren = {
+  ApiPublicShoppingIdRoute: ApiPublicShoppingIdRoute,
+}
+
+const ApiPublicShoppingRouteWithChildren =
+  ApiPublicShoppingRoute._addFileChildren(ApiPublicShoppingRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ShellRoute: ShellRouteWithChildren,
   ResetPasswordRoute: ResetPasswordRoute,
   ScanMyModelRoute: ScanMyModelRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  ApiPublicAccountRoute: ApiPublicAccountRoute,
+  ApiPublicPantryRoute: ApiPublicPantryRouteWithChildren,
+  ApiPublicRecipesRoute: ApiPublicRecipesRoute,
+  ApiPublicShoppingRoute: ApiPublicShoppingRouteWithChildren,
+  ApiPublicVersionRoute: ApiPublicVersionRoute,
   LovableEmailAuthPreviewRoute: LovableEmailAuthPreviewRoute,
   LovableEmailAuthWebhookRoute: LovableEmailAuthWebhookRoute,
   LovableEmailTransactionalPreviewRoute: LovableEmailTransactionalPreviewRoute,

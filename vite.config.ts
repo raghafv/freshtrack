@@ -3,6 +3,7 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import path from "node:path";
 import { loadEnv } from "vite";
+import { apiContractPlugin } from "./scripts/api-contract";
 import { defineConfig } from "./src/shims/vite-tanstack-config";
 
 // Load non-VITE_ env vars into process.env for server-side code (never into the client bundle).
@@ -16,6 +17,8 @@ export default defineConfig({
     server: { entry: "server" },
   },
   vite: {
+    // Generates the phone app's typed API client from src/routes/api/public.
+    plugins: [apiContractPlugin()],
     // Public (publishable) backend values baked into the client so published builds
     // work even when no .env file exists on the build machine.
     define: {

@@ -1,13 +1,17 @@
 {
   "expo": {
-    "name": "FreshTrack: Smart Pantry Manag",
+    "name": "FreshTrack",
     "slug": "p0c0892ab045f4ea684d9499a9811a433",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "scheme": "p0c0892ab045f4ea684d9499a9811a433",
-    "platforms": ["ios", "android", "web"],
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
     "ios": {
       "supportsTablet": false,
       "requireFullScreen": true,
@@ -24,7 +28,8 @@
       "expo-status-bar",
       "expo-web-browser",
       "expo-image",
-      "expo-font"
+      "expo-font",
+      "expo-secure-store"
     ],
     "android": {
       "package": "app.freshtracksmartpantryman.ddcqz8"
